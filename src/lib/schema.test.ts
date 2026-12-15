@@ -61,4 +61,15 @@ describe("summarizeResultForHistory", () => {
     const result: QueryResult = { columns: ["total"], rows: [{ total: 21026.25 }] };
     expect(summarizeResultForHistory(result)).toBe("total=21026.25");
   });
+
+  it("redacts the preview when result sharing is disabled", () => {
+    const result: QueryResult = {
+      columns: ["region", "secret"],
+      rows: [{ region: "North", secret: "alpha" }],
+    };
+    const summary = summarizeResultForHistory(result, false);
+    expect(summary).not.toContain("North");
+    expect(summary).not.toContain("alpha");
+    expect(summary).toMatch(/hidden/i);
+  });
 });

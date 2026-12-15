@@ -405,15 +405,18 @@ export function ChartViewer({
       </div>
 
       {activeType === "kpi" ? (
-        <div className="py-4">
+        // Distinct keys stop React from reusing the ECharts container DOM
+        // node for these branches. Reuse let ECharts' dispose() clear the
+        // KPI card's children, leaving an empty card.
+        <div key="kpi" className="py-4">
           <BigNumberDisplay result={result} />
         </div>
       ) : activeType === "table" ? (
-        <p className="text-xs text-[var(--color-text-muted)] py-2">
+        <p key="table" className="text-xs text-[var(--color-text-muted)] py-2">
           Showing the data table below.
         </p>
       ) : (
-        <div ref={containerRef} className="w-full h-[320px]" />
+        <div key="chart" ref={containerRef} className="w-full h-[320px]" />
       )}
     </div>
   );

@@ -15,7 +15,7 @@ import {
   isDataFrameLoaded,
   resetPythonState,
 } from "../lib/pyodide";
-import { summarizeResultForHistory, localResultSummary } from "../lib/schema";
+import { HIDDEN_RESULT_SUMMARY, summarizeResultForHistory, localResultSummary } from "../lib/schema";
 import { runQueryWithRetries, type OrchestratorStage } from "../lib/queryOrchestrator";
 import { DEFAULT_PROVIDER, isProviderId, type ProviderId } from "../lib/providers";
 import { createAnswerCache } from "../lib/answerCache";
@@ -121,8 +121,9 @@ export function useAskQuestion(
           question: t.question,
           engine: t.engine as Engine,
           code: t.sql ?? "",
-          resultSummary:
-            t.engine === "insights" || t.engine === "meta"
+          resultSummary: !allowResultSharing
+            ? HIDDEN_RESULT_SUMMARY
+            : t.engine === "insights" || t.engine === "meta"
               ? (t.narrative as string)
               : summarizeResultForHistory(t.result as QueryResult),
         }));
@@ -181,8 +182,8 @@ export function useAskQuestion(
                   question,
                   engine: engineForSummary,
                   code: merged.sql,
-                  resultSummary: resultText,
-                  answerSummary: summary,
+                  resultSummary: allowResultSharing ? resultText : HIDDEN_RESULT_SUMMARY,
+                  answerSummary: allowResultSharing ? summary : null,
                 });
               }
             };
@@ -266,8 +267,8 @@ export function useAskQuestion(
                 question,
                 engine: cached.engine,
                 code: cached.sql,
-                resultSummary: resultText,
-                answerSummary: summary,
+                resultSummary: allowResultSharing ? resultText : HIDDEN_RESULT_SUMMARY,
+                answerSummary: allowResultSharing ? summary : null,
               });
             }
           };
@@ -277,6 +278,8 @@ export function useAskQuestion(
             generateAnswerSummary(question, resultText, cached.actualProvider ?? provider).then(
               finishWithSummary
             );
+          } else {
+            finishWithSummary(null);
           }
         }
         return;

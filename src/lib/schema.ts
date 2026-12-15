@@ -31,7 +31,10 @@ export function buildSchemaDescription(csv: ParsedCsv): string {
  * the model to resolve "that"/"it"/"break it down further" style follow-ups,
  * without letting old full result tables leave the browser.
  */
-export function summarizeResultForHistory(result: QueryResult): string {
+export const HIDDEN_RESULT_SUMMARY = "Result preview hidden by user privacy setting.";
+
+export function summarizeResultForHistory(result: QueryResult, includePreview = true): string {
+  if (!includePreview) return HIDDEN_RESULT_SUMMARY;
   if (result.rows.length === 0) {
     return "0 rows returned.";
   }

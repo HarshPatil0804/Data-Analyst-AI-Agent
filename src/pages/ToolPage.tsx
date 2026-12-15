@@ -192,7 +192,7 @@ export function ToolPage() {
                 checked={allowResultSharing}
                 onChange={(e) => toggleResultSharing(e.target.checked)}
               />
-              Send computed result previews for AI captions
+              Send computed result previews to AI
             </label>
             <DevModeToggle devMode={devMode.devMode} onChange={devMode.setDevMode} />
             <span className="text-xs text-[var(--color-text-muted)]">Model:</span>

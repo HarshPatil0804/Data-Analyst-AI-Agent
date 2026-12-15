@@ -8,7 +8,7 @@
 
 Upload a CSV, Excel (.xlsx), or JSON file, ask questions about it in plain English, and get a real, verified, executed answer back — not a guess.
 
-**Data privacy, in one line:** parsing and computation happen in your browser — your dataset is not uploaded and never sent to the AI provider. To generate answers, your question, column names/types (schema metadata), and a compact preview of computed result rows are sent to the configured external LLM provider (Groq, Gemini, Mistral, Cerebras, or Cohere). Conversation history is stored in Supabase only if you log in, and you can delete it at any time. Before asking your first question, the app shows a consent notice and lets you disable sending computed result previews for captions.
+**Data privacy, in one line:** parsing and computation happen in your browser — your dataset is not uploaded and never sent to the AI provider. To generate answers, your question, column names/types (schema metadata), and a compact preview of computed result rows are sent to the configured external LLM provider (Groq, Gemini, Mistral, Cerebras, or Cohere). Conversation history is stored in Supabase only if you log in, and you can delete it at any time. Before asking your first question, the app shows a consent notice and lets you disable sending computed result previews to AI.
 
 ## The Problem This Solves
 
