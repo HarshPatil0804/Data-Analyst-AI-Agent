@@ -13,7 +13,7 @@ import {
   wrapUntrusted,
   UNTRUSTED_DATA_INSTRUCTION,
 } from "./_lib/validation";
-import { validateChartConfig } from "../src/lib/chartConfig";
+import { ALLOWED_CHART_TYPES, validateChartConfig } from "../src/lib/chartConfig";
 
 export const config = { runtime: "edge" };
 
@@ -51,9 +51,9 @@ trivia question, help with unrelated code).
 
 Respond with ONLY a single JSON object, no markdown fences, no explanation outside the JSON, in exactly
 this shape:
-{"engine": "sql", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": "bar" | "horizontalBar" | "groupedBar" | "stackedBar" | "line" | "area" | "pie" | "donut" | "combination" | "scatter" | "kpi" | "none", "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
+{"engine": "sql", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": ${ALLOWED_CHART_TYPES.map(t=>JSON.stringify(t)).join(" | ")}, "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
 or
-{"engine": "python", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": "bar" | "horizontalBar" | "groupedBar" | "stackedBar" | "line" | "area" | "pie" | "donut" | "combination" | "scatter" | "kpi" | "none", "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
+{"engine": "python", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": ${ALLOWED_CHART_TYPES.map(t=>JSON.stringify(t)).join(" | ")}, "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
 or
 {"engine": "insights"}
 or
@@ -71,6 +71,10 @@ Chart Selection Rules:
 - "scatter": 2D correlations between two continuous numeric variables. Set xAxis to 1st metric, yAxis to 2nd metric.
 - "kpi": single scalar summary value. Set xAxis/yAxis omitted or match the single column.
 - horizontalBar, area and donut use the same fields as bar, line and pie respectively. groupedBar and stackedBar require a category and multiple numeric measures. combination requires a category and exactly two numeric measures (bar then line).
+- Prefer the requested chart when compatible. Never invent measures or edges. For histogram, boxplot and heatmap return raw observations (yAxis numeric, heatmap needs multiple measures). For bubble return xAxis, yAxis and size. Radar needs categories sharing one measure.
+- gauge needs one value with real min and max. funnel needs stages in order. waterfall uses signed changes with optional kind change/subtotal/total. pareto requires nonnegative contributions.
+- tree needs id and parent. treemap and sunburst need leaf value too. network needs source and target. sankey also needs positive weight. parallel needs multiple dimensions.
+- calendar sums value by ISO date within one year. candlestick needs date, open, close, low, high. themeRiver needs complete date, category, value combinations.
 - "none": multi-column raw list/unaggregated table where no 2D chart fits.
 
 The "code" value must be valid inside a JSON string: escape every newline as \\n and every double quote

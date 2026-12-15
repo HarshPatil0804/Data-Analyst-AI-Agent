@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ECharts } from "echarts/core";
 import { useTranslation } from "react-i18next";
-import { registry, buildChart } from "../lib/chartRegistry";
-import { chooseChartType } from "../lib/chartSelection";
+import { allCharts as registry, optionsFor, recommend } from "../lib/chartRegistry";
+import { advanced } from "../lib/advancedCharts";
+import { numberOf } from "../lib/chartStats";
 import type { ChartConfig } from "../lib/llm";
 import type { QueryResult } from "../lib/duckdb";
 
@@ -46,35 +47,33 @@ export function ChartViewer({
 
   // Treat model-generated chart config as untrusted and validate it against
   // the real result columns.
-  const safeChart = useMemo(
-    () => validateChartConfig(chart, result.columns),
-    [chart, result.columns]
-  );
+  const safeChart = useMemo(() => validateChartConfig(chart, result.columns), [chart, result.columns]);
 
+  const alternative = useMemo(() => recommend(result), [result]);
   const initialType = useMemo<DisplayChartType>(() => {
     if (chartTypeOverride) return chartTypeOverride;
     if (result.rows.length === 1 && result.columns.length === 1) {
-      return "kpi";
+      return !safeChart || safeChart.type === "none" ? "kpi" : safeChart.type;
     }
     if (safeChart?.type && safeChart.type !== "none") {
-      return safeChart.type as DisplayChartType;
+      return safeChart.type;
     }
-    if (result.columns.length >= 2) {
-      return safeChart?.type === "none" ? "table" : chooseChartType(result)?.type ?? "bar";
-    }
-    return "table";
-  }, [chartTypeOverride, safeChart, result]);
+    return safeChart?.type === "none" ? "table" : alternative;
+  }, [chartTypeOverride, safeChart, result, alternative]);
 
   // A manual selection only applies to the current initial type; when the
   // model config or a natural-language override changes, the derived type
   // resets automatically without a state-syncing effect.
   const [manualType, setManualType] = useState<{
     base: DisplayChartType;
+    result: QueryResult;
     type: DisplayChartType;
   } | null>(null);
   const activeType =
-    manualType && manualType.base === initialType ? manualType.type : initialType;
-  const setActiveType = (type: DisplayChartType) => setManualType({ base: initialType, type });
+    manualType && manualType.base === initialType && manualType.result === result
+      ? manualType.type
+      : initialType;
+  const setActiveType = (type: DisplayChartType) => setManualType({ base: initialType, type, result });
 
   const { xAxisKey, yAxisKey } = useMemo(() => {
     const cols = result.columns;
@@ -85,45 +84,117 @@ export function ChartViewer({
     let y = safeChart?.yAxis && cols.includes(safeChart.yAxis) ? safeChart.yAxis : "";
 
     if (!x) {
-      const firstSample = result.rows[0] || {};
-      const nonNumeric = cols.find((c) => typeof firstSample[c] !== "number");
+      const nonNumeric = cols.find((c) => !result.rows.some((row) => Number.isFinite(numberOf(row[c]))));
       x = nonNumeric || cols[0];
     }
 
     if (!y) {
-      const numeric = cols.find((c) => c !== x && typeof (result.rows[0]?.[c]) === "number");
+      const numeric = cols.find(
+        (c) => c !== x && result.rows.some((row) => Number.isFinite(numberOf(row[c])))
+      );
       y = numeric || cols.find((c) => c !== x) || cols[1] || cols[0];
     }
 
     return { xAxisKey: x, yAxisKey: y };
   }, [safeChart, result]);
 
+  const [measure, setMeasure] = useState<{ result: QueryResult; key: string }>();
+  const distribution = activeType === "histogram" || activeType === "boxplot";
+  const measureKey = distribution && measure?.result === result ? measure.key : yAxisKey;
+  const label =
+    safeChart?.type === activeType && safeChart.title ? safeChart.title : t("chart." + activeType);
+  const validCount = distribution
+    ? result.rows.filter((r) => Number.isFinite(numberOf(r[measureKey]))).length
+    : 0;
   const echartsOption = useMemo(() => {
     if (activeType === "table" || activeType === "kpi") return null;
-    const spec = buildChart(activeType, result, xAxisKey, yAxisKey);
+    const spec = optionsFor(activeType, result, xAxisKey, measureKey, i18n.language);
     if (!spec) return null;
     const numbers = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 12 });
+    function tooltip({
+      value,
+      seriesIndex,
+      name,
+      dataIndex,
+    }: {
+      value: number[] | number;
+      seriesIndex: number;
+      name: string;
+      dataIndex: number;
+    }) {
+      if (activeType === "histogram")
+        return name + "\n" + t("viz.frequency") + "  " + numbers.format(Number(value));
+      if (!Array.isArray(value)) return numbers.format(value);
+      if (activeType === "waterfall")
+        return [
+          name,
+          numbers.format(value[0]) + " → " + numbers.format(value[1]),
+          "Δ " + numbers.format(numberOf(result.rows[dataIndex]?.[yAxisKey])),
+        ].join("\n");
+      if (seriesIndex !== 0) return numbers.format(value[1]);
+      return ["↓", t("viz.quartile") + " 1", t("viz.median"), t("viz.quartile") + " 3", "↑"]
+        .map((k, i) => k + "  " + numbers.format(value[i]))
+        .join("\n");
+    }
     return {
-      ...spec,
+      animation: false,
+      useUTC: true,
       color: colors,
       textStyle: { color: textColor },
-      title: { text: safeChart?.title || t("chart." + activeType), textStyle: { color: textColor, fontSize: 14 } },
-      legend: { bottom: 0, textStyle: { color: mutedTextColor } },
-      grid: { left: "4%", right: "5%", bottom: 55, containLabel: true },
+      title: {
+        text: label,
+        subtext: distribution
+          ? measureKey +
+            " · " +
+            t("viz.valid") +
+            " " +
+            numbers.format(validCount) +
+            " / " +
+            numbers.format(result.rows.length)
+          : undefined,
+        textStyle: { color: textColor, fontSize: 14 },
+      },
+      legend: {
+        show: ["groupedBar", "stackedBar", "combination", "pie", "donut", "themeRiver", "pareto"].includes(
+          activeType
+        ),
+        type: "scroll",
+        bottom: 0,
+        textStyle: { color: mutedTextColor },
+      },
+      grid: { top: distribution ? 72 : 54, left: "4%", right: "5%", bottom: 55, containLabel: true },
+      ...spec,
       tooltip: {
+        ...(distribution || activeType === "waterfall" ? { formatter: tooltip } : {}),
         renderMode: "richText",
         backgroundColor: isDark ? "#2a2740" : "#ffffff",
         borderColor: splitLineColor,
         textStyle: { color: textColor },
-        valueFormatter: (v: unknown) => typeof v === "number" ? numbers.format(v) : String(v),
+        valueFormatter: (v: unknown) => (typeof v === "number" ? numbers.format(v) : String(v)),
       },
     };
-  }, [activeType, safeChart, result, xAxisKey, yAxisKey, isDark, colors, textColor, mutedTextColor, splitLineColor, t, i18n.language]);
+  }, [
+    activeType,
+    distribution,
+    validCount,
+    measureKey,
+    label,
+    result,
+    xAxisKey,
+    yAxisKey,
+    isDark,
+    colors,
+    textColor,
+    mutedTextColor,
+    splitLineColor,
+    t,
+    i18n.language,
+  ]);
 
   const [status, setStatus] = useState<{ option: typeof echartsOption; failed: boolean }>();
   const ready = status?.option === echartsOption && !status?.failed;
   const failed = status?.option === echartsOption && status?.failed;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || !echartsOption || activeType === "table" || activeType === "kpi") return;
     let cancelled = false;
@@ -135,18 +206,30 @@ export function ChartViewer({
       instance?.dispose();
       instance = undefined;
     }
-    registry[activeType].load().then(({ init }) => {
-      if (cancelled) return;
-      instance = init(el, isDark ? "dark" : undefined, { renderer: "canvas" });
-      instance.setOption(echartsOption, true);
-      observer = new ResizeObserver(() => instance?.resize());
-      observer.observe(el);
-      chartRef.current = instance;
-      setStatus({ option: echartsOption, failed: false });
-    }).catch(() => {
-      dispose();
-      if (!cancelled) setStatus({ option: echartsOption, failed: true });
-    });
+    registry[activeType]
+      .load()
+      .then(({ init }) => {
+        if (cancelled || !el.isConnected) return;
+        instance = init(el, isDark ? "dark" : undefined, { renderer: "canvas" });
+        instance.setOption(echartsOption, true);
+        observer = new ResizeObserver(() => {
+          if (cancelled || !instance || !el.isConnected || !el.clientWidth || !el.clientHeight) return;
+          if (el.clientWidth === instance.getWidth() && el.clientHeight === instance.getHeight()) return;
+          try {
+            instance.resize();
+          } catch {
+            dispose();
+            setStatus({ option: echartsOption, failed: true });
+          }
+        });
+        observer.observe(el);
+        chartRef.current = instance;
+        setStatus({ option: echartsOption, failed: false });
+      })
+      .catch(() => {
+        dispose();
+        if (!cancelled) setStatus({ option: echartsOption, failed: true });
+      });
     return () => {
       cancelled = true;
       dispose();
@@ -161,7 +244,7 @@ export function ChartViewer({
       pixelRatio: 2,
       backgroundColor: isDark ? "#1e1b2e" : "#ffffff",
     });
-    downloadChartDataUrl(dataUrl, `${yAxisKey}_by_${xAxisKey}`);
+    downloadChartDataUrl(dataUrl, `${measureKey}_by_${xAxisKey}`);
   }
 
   function handlePin() {
@@ -169,7 +252,12 @@ export function ChartViewer({
     if (onPinToDashboard) {
       const fallbackType = activeType === "table" ? "none" : activeType;
       onPinToDashboard({
-        chart: { type: fallbackType, title: safeChart?.title || t("chart." + activeType), xAxis: xAxisKey, yAxis: yAxisKey },
+        chart: {
+          type: fallbackType,
+          title: safeChart?.title || t("chart." + activeType),
+          xAxis: xAxisKey,
+          yAxis: yAxisKey,
+        },
         result,
       });
     }
@@ -182,30 +270,33 @@ export function ChartViewer({
     <div className="clay p-5 mb-4 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-surface-muted)]">
         <div>
-          <h3 className="text-sm font-semibold text-[var(--color-text)]">
-            {safeChart?.title || t("chart." + activeType)}
-          </h3>
-          {explanation && (
-            <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{explanation}</p>
-          )}
+          <h3 className="text-sm font-semibold text-[var(--color-text)]">{label}</h3>
+          {explanation && <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{explanation}</p>}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex flex-wrap items-center p-1 rounded-xl bg-[var(--color-surface-muted)]">
-            {chartTypes.map((ct) => (
-              <button
-                key={ct}
-                onClick={() => setActiveType(ct)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-all ${
-                  activeType === ct
-                    ? "bg-[var(--color-accent)] text-white shadow-sm"
-                    : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                }`}
-              >
-                {t("chart." + ct)}
-              </button>
-            ))}
-          </div>
+          <select
+            aria-label={t("viz.select")}
+            value={activeType}
+            className="max-w-full rounded-xl p-2 text-sm bg-[var(--color-surface-muted)] text-[var(--color-text)]"
+            onChange={(e) => setActiveType(e.target.value as DisplayChartType)}
+          >
+            {["comparison", "statistics", "business", "hierarchy", "relationships", "time", "data"].map(
+              (group) => (
+                <optgroup key={group} label={t("viz." + group)}>
+                  {chartTypes
+                    .filter(
+                      (ct) => (ct === "table" || ct === "kpi" ? "data" : registry[ct].category) === group
+                    )
+                    .map((ct) => (
+                      <option key={ct} value={ct}>
+                        {t("chart." + ct)}
+                      </option>
+                    ))}
+                </optgroup>
+              )
+            )}
+          </select>
 
           {echartsOption && activeType !== "table" && activeType !== "kpi" && (
             <button
@@ -219,26 +310,54 @@ export function ChartViewer({
             </button>
           )}
 
-          {onPinToDashboard && (<button
-            onClick={handlePin}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl clay clay-pressable transition-all ${
-              isPinned
-                ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
-                : "text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
-            }`}
-            title={t("answer.pin")}
-          >
-            <span>📌</span>
-            <span>{t(isPinned ? "answer.pinned" : "answer.pin")}</span>
-          </button>)}
+          {onPinToDashboard && (
+            <button
+              onClick={handlePin}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl clay clay-pressable transition-all ${
+                isPinned
+                  ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+              }`}
+              title={t("answer.pin")}
+            >
+              <span>📌</span>
+              <span>{t(isPinned ? "answer.pinned" : "answer.pin")}</span>
+            </button>
+          )}
         </div>
       </div>
 
+      {distribution && (
+        <label className="text-xs">
+          {t("viz.measure")}{" "}
+          <select
+            className="rounded p-1 bg-[var(--color-surface-muted)]"
+            value={measureKey}
+            onChange={(e) => setMeasure({ result, key: e.target.value })}
+          >
+            {result.columns.map((key) => (
+              <option key={key} value={key}>
+                {key}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {Object.hasOwn(advanced, activeType) && (
+        <p className="text-xs">
+          {t("viz.scope")} · {t("viz.requires")} — {registry[activeType as keyof typeof advanced].fields}
+        </p>
+      )}
       {activeType === "kpi" ? (
         // Distinct keys stop React from reusing the ECharts container DOM
         // node for these branches. Reuse let ECharts' dispose() clear the
         // KPI card's children, leaving an empty card.
         <div key="kpi" className="py-4">
+          {result.rows.length > 1 && (
+            <p className="text-xs">
+              {t("viz.data")} · 1 / {result.rows.length} · {result.columns[0]}
+            </p>
+          )}
           <BigNumberDisplay result={result} />
         </div>
       ) : activeType === "table" ? (
@@ -246,11 +365,25 @@ export function ChartViewer({
           {t("answer.tableNote", "Showing the data table below.")}
         </p>
       ) : !echartsOption ? (
-        <p key="fallback" role="alert">{t("answer.chartUnavailable")}</p>
+        <p key="fallback" role="alert">
+          {result.rows.length ? t("answer.chartUnavailable") : t("viz.empty")}{" "}
+          <button
+            className="underline"
+            onClick={() => setActiveType(alternative === activeType ? "table" : alternative)}
+          >
+            {t("viz.suggest")} {t("chart." + (alternative === activeType ? "table" : alternative))}
+          </button>
+        </p>
       ) : (
         <div key={activeType}>
-          {failed && <p role="alert">{t("answer.tableNote")}</p>}
-          <div hidden={failed} ref={containerRef} aria-busy={!ready && !failed} className="w-full h-[320px]" />
+          {!ready && !failed && <span role="status">{t("viz.loading")}</span>}
+          {failed && <button onClick={() => setActiveType("table")}>{t("viz.failed")}</button>}
+          <div
+            hidden={failed}
+            ref={containerRef}
+            aria-busy={!ready && !failed}
+            className="w-full h-[320px]"
+          />
         </div>
       )}
     </div>

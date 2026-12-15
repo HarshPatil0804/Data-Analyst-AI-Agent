@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach, beforeAll } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "../contexts/ThemeContext";
 import { LanguageProvider } from "../contexts/LanguageContext";
+import { registry } from "../lib/chartRegistry";
 import { ChartViewer } from "./ChartViewer";
 
 // Regression test for the KPI/table branch DOM reuse bug: switching away from
@@ -28,6 +29,8 @@ afterEach(async () => {
     await act(async () => root!.unmount());
     root = null;
   }
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   container?.remove();
   container = null;
 });
@@ -82,4 +85,77 @@ describe("ChartViewer KPI and table branches", () => {
     );
     expect(el.textContent).toContain("Showing the data table below");
   });
+});
+
+function view(type: "bar" | "table" | "kpi" | "line") {
+  return React.createElement(
+    ThemeProvider,
+    null,
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(ChartViewer, { result, chartTypeOverride: type })
+    )
+  );
+}
+
+it("ignores a module resolving after switching to the table", async () => {
+  const init = vi.fn();
+  let finish!: () => void;
+  vi.spyOn(registry.bar, "load").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ init });
+      })
+  );
+  const el = await render(view("bar"));
+  await act(async () => root!.render(view("table")));
+  await act(async () => finish());
+  expect(init).not.toHaveBeenCalled();
+  expect(el.textContent).toContain("Showing the data table below");
+});
+
+it("disconnects and disposes once when leaving the canvas for KPI", async () => {
+  const disconnect = vi.fn(),
+    dispose = vi.fn(),
+    setOption = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      disconnect = disconnect;
+    }
+  );
+  vi.spyOn(registry.bar, "load").mockResolvedValue({
+    init: vi.fn(() => ({ dispose, setOption })) as unknown as typeof import("echarts/core").init,
+  });
+  const el = await render(view("bar"));
+  expect(setOption).toHaveBeenCalledWith(
+    expect.objectContaining({ tooltip: expect.objectContaining({ renderMode: "richText" }) }),
+    true
+  );
+  await act(async () => root!.render(view("kpi")));
+  expect(disconnect).toHaveBeenCalledTimes(1);
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(el.querySelector(".clay-accent")).not.toBeNull();
+});
+
+it("allows retry after a failed load and cancels on unmount", async () => {
+  const init = vi.fn();
+  let finish!: () => void;
+  const load = vi.spyOn(registry.bar, "load").mockRejectedValue(new Error("offline"));
+  const el = await render(view("bar"));
+  expect(el.textContent).toContain("Chart failed");
+  load.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ init });
+      })
+  );
+  await act(async () => root!.render(view("table")));
+  await act(async () => root!.render(view("bar")));
+  await act(async () => root!.unmount());
+  root = null;
+  await act(async () => finish());
+  expect(init).not.toHaveBeenCalled();
 });

@@ -1,3 +1,7 @@
+import { detectLanguage, type LanguageCode } from "./language";
+import i18n, { loadLanguageResources } from "../i18n";
+import { ALLOWED_CHART_TYPES } from "./chartConfig";
+
 // Phase 29 — "make that a bar chart" / "sort descending" are pure display
 // instructions on an answer that's already been computed. They deliberately
 // never touch the LLM, the cache, or the cooldown: there's no new data to
@@ -92,19 +96,91 @@ const SORT_ASC_RE =
  * "bar" (a product name, say) doesn't get misread as a display tweak.
  */
 const CHART_TWEAK_FRAMING_RE =
-  /\b(make (it|that|this)|show (it|that|this|me)|display (it|that|this)|put (it|that|this)|turn (it|that|this)|as a|switch to|change to|view as)\b|बनाओ|दिखाओ|करो|करा|दाखवा|बनवा|બનાવો|બતાવો|செய்|காட்டு|చేయి|చూపు|করো|দেখাও|ಮಾಡು|ತೋರಿಸು|ചെയ്യുക|കാണിക്കുക|ਕਰੋ|ਦਿਖਾਓ|mostrar|muestra|afficher|montre|convertir/;
+  /\b(make (it|that|this)|show (it|that|this|me)|display (it|that|this)|put (it|that|this)|turn (it|that|this)|as a|switch to|change to|view as)\b|बनाओ|दिखाओ|करो|करा|दाखवा|बनवा|બનાવો|બતાવો|செய்|காட்டு|చేయి|చూపు|করো|দেখাও|ಮಾಡು|ತೋರಿಸು|ചെയ്യുക|കാണിക്കുക|ਕਰੋ|ਦਿਖਾਓ|mostrar|muestra|affiche[rz]?|montre|convertir|convert (this|that|it)|muestrame|muéstrame|cambia|transforme/;
 
-export function parseChartTweak(question: string): ChartTweak | null {
-  const q = question.toLowerCase().trim();
+// Match whole terms, longest first so a calendar heatmap is never a
+// correlation heatmap. Reuse the loaded UI dictionary and English labels.
+function chartName(q: string, language?: LanguageCode): ChartTypeOverride | undefined {
+  const names: [string, ChartTypeOverride][] = [
+    ["heatmap", "heatmap"],
+    ["heat map", "heatmap"],
+    ["हीटमैप", "heatmap"],
+    ["हीटमॅप", "heatmap"],
+    ["boxplot", "boxplot"],
+    ["doughnut", "donut"],
+    ["combo", "combination"],
+    ["themeriver", "themeRiver"],
+    ["network graph", "network"],
+    ["histograma", "histogram"],
+    ["histogramme", "histogram"],
+    ["cascade", "waterfall"],
+    ["cascada", "waterfall"],
+    ["हिस्टोग्राम", "histogram"],
+    ["वॉटरफॉल", "waterfall"],
+  ];
+  for (const id of ALLOWED_CHART_TYPES) {
+    const type = id === "none" ? "table" : id;
+    for (const lang of new Set([language ?? i18n.language, i18n.language, "en"])) {
+      const name = i18n.getResource(lang, "translation", "chart." + type);
+      if (typeof name === "string") names.push([name.normalize().toLowerCase(), type]);
+    }
+  }
+  for (const [name, type] of names.sort((a, b) => b[0].length - a[0].length)) {
+    const i = q.indexOf(name);
+    if (i < 0) continue;
+    const word = /[\p{L}\p{M}\p{N}_]/u;
+    if (!word.test(q[i - 1] ?? "") && !word.test(q[i + name.length] ?? "")) return type;
+  }
+  if (/^affichez ces données sous forme de graphique[.!]?$/.test(q)) return "bar";
+}
+
+// Load only a local translation chunk when the command language differs
+// from the interface. The question never leaves the browser for this step.
+export async function localizedTweak(question: string) {
+  const q = question.normalize().toLowerCase().trim();
+  if (!CHART_TWEAK_FRAMING_RE.test(q)) return parseChartTweak(q);
+  const language = /affiche|montre|transforme/.test(q)
+    ? "fr"
+    : /muestra|mostrar|cambia|convertir/.test(q)
+      ? "es"
+      : detectLanguage(q);
+  if (language !== "en" && language !== i18n.language) {
+    try {
+      await loadLanguageResources(language);
+    } catch {
+      return parseChartTweak(q);
+    }
+  }
+  return parseChartTweak(q, language);
+}
+
+export function parseChartTweak(question: string, language?: LanguageCode): ChartTweak | null {
+  const q = question.normalize().toLowerCase().trim();
+  if (
+    /\b(?:sum|average|count|sales|revenue|price|profits?|orders?|units|where|group by|top \d+|by (?!ascending|descending)\w+|chart of|table of|for (?!this|that|me)\w+)\b|बिक्री|कुल|विक्री|ventas|ventes/u.test(
+      q
+    )
+  )
+    return null;
+  if (
+    /^show me\b/.test(q) &&
+    !/^show me (?:this |that |it )?(?:as )?(?:a |an |the )?(?:[\w-]+ ){0,2}(?:chart|graph|plot|histogram|table|heatmap|kpi|diagram)[.!?]?$/.test(
+      q
+    )
+  )
+    return null;
   const tweak: ChartTweak = {};
 
   if (CHART_TWEAK_FRAMING_RE.test(q)) {
-    for (const { pattern, type } of CHART_TYPE_PATTERNS) {
-      if (pattern.test(q)) {
-        tweak.chartType = type;
-        break;
+    const name = chartName(q, language);
+    if (name) tweak.chartType = name;
+    else
+      for (const { pattern, type } of CHART_TYPE_PATTERNS) {
+        if (pattern.test(q)) {
+          tweak.chartType = type;
+          break;
+        }
       }
-    }
   }
 
   if (SORT_DESC_RE.test(q)) tweak.sort = "desc";

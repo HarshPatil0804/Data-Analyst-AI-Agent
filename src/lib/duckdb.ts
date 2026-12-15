@@ -177,6 +177,8 @@ function serializeRow(
       out[col] = DataType.isDate(field.type)
         ? asDate.toISOString().slice(0, 10)
         : asDate.toISOString().replace("T", " ").slice(0, 19);
+    } else if (DataType.isDecimal(field.type) && value instanceof Uint32Array) {
+      out[col] = arrowDecimal(value, field.type.scale);
     } else if (typeof value === "bigint") {
       out[col] = Number.isSafeInteger(Number(value)) ? Number(value) : value.toString();
     } else if (value instanceof Date) {
@@ -192,4 +194,17 @@ function serializeRow(
 // Unicode don't break a query.
 export function quoteIdent(ident: string): string {
   return `"${ident.replace(/"/g, '""')}"`;
+}
+
+// DuckDB SUM(integer) returns a signed 128-bit Arrow Decimal. Read its
+// little-endian words without passing through a lossy floating-point cast.
+export function arrowDecimal(words: Uint32Array, scale: number): string | number {
+  let raw = 0n;
+  for (let i = words.length - 1; i >= 0; i--) raw = (raw << 32n) | BigInt(words[i]);
+  const signed = BigInt.asIntN(words.length * 32, raw);
+  if (!scale && Number.isSafeInteger(Number(signed))) return Number(signed);
+  const digits = (signed < 0n ? -signed : signed).toString().padStart(scale + 1, "0");
+  const sign = signed < 0n ? "-" : "";
+  if (scale <= 0) return sign + digits + "0".repeat(-scale);
+  return sign + digits.slice(0, -scale) + "." + digits.slice(-scale);
 }

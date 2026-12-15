@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useRef, useLayoutEffect } from "react";
 import type { ParsedCsv } from "../lib/csv";
 import { generateQuery, generateInsight, generateAnswerSummary, type Engine, type HistoryTurn, type ChartConfig } from "../lib/llm";
 import { saveHistoryEntry } from "../lib/history";
@@ -19,7 +19,7 @@ import { HIDDEN_RESULT_SUMMARY, summarizeResultForHistory, localResultSummary } 
 import { runQueryWithRetries, type OrchestratorStage } from "../lib/queryOrchestrator";
 import { DEFAULT_PROVIDER, isProviderId, type ProviderId } from "../lib/providers";
 import { createAnswerCache } from "../lib/answerCache";
-import { parseChartTweak, type ChartTypeOverride, type SortOverride } from "../lib/chartTweaks";
+import { localizedTweak, type ChartTypeOverride, type SortOverride } from "../lib/chartTweaks";
 import { useAuth } from "../contexts/AuthContext";
 import { resolveResponseLanguage, type LanguageSetting } from "../lib/language";
 
@@ -97,6 +97,8 @@ export function useAskQuestion(
   const [provider, setProviderState] = useState<ProviderId>(loadStoredProvider);
   const [cache] = useState(createAnswerCache);
   const { user } = useAuth();
+  const pendingTweak = useRef(0);
+  useLayoutEffect(() => () => { pendingTweak.current++; }, [csvData,file,user,allowResultSharing]);
 
   const setProvider = useCallback((next: ProviderId) => {
     setProviderState(next);
@@ -224,7 +226,9 @@ export function useAskQuestion(
 
       const lastAnswerTurn = [...turns].reverse().find((t) => t.stage === "done" && t.result);
       if (lastAnswerTurn) {
-        const tweak = parseChartTweak(question);
+        const request = ++pendingTweak.current;
+        const tweak = await localizedTweak(question);
+        if (pendingTweak.current !== request) return;
         if (tweak) {
           const id = nextTurnId++;
           setTurns((prev) => [
@@ -338,6 +342,7 @@ export function useAskQuestion(
       if (Date.now() < cooldownUntil) return;
       setCooldownUntil(Date.now() + COOLDOWN_MS);
 
+      pendingTweak.current++;
       const resetTurn: ConversationTurn = {
         ...target,
         stage: "generating-sql",
@@ -358,6 +363,7 @@ export function useAskQuestion(
   );
 
   const reset = useCallback(() => {
+    pendingTweak.current++;
     setTurns([]);
     resetPythonState();
     cache.clear();
