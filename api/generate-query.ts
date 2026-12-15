@@ -51,9 +51,9 @@ trivia question, help with unrelated code).
 
 Respond with ONLY a single JSON object, no markdown fences, no explanation outside the JSON, in exactly
 this shape:
-{"engine": "sql", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": "bar" | "line" | "pie" | "scatter" | "kpi" | "none", "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
+{"engine": "sql", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": "bar" | "horizontalBar" | "groupedBar" | "stackedBar" | "line" | "area" | "pie" | "donut" | "combination" | "scatter" | "kpi" | "none", "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
 or
-{"engine": "python", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": "bar" | "line" | "pie" | "scatter" | "kpi" | "none", "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
+{"engine": "python", "code": "...", "explanation": "Brief 1-sentence insight", "chart": {"type": "bar" | "horizontalBar" | "groupedBar" | "stackedBar" | "line" | "area" | "pie" | "donut" | "combination" | "scatter" | "kpi" | "none", "title": "Chart Title", "xAxis": "column_name", "yAxis": "column_name"}}
 or
 {"engine": "insights"}
 or
@@ -70,6 +70,7 @@ Chart Selection Rules:
 - "pie": proportion/percentage breakdown with <= 6 categories. Set xAxis to category column, yAxis to metric.
 - "scatter": 2D correlations between two continuous numeric variables. Set xAxis to 1st metric, yAxis to 2nd metric.
 - "kpi": single scalar summary value. Set xAxis/yAxis omitted or match the single column.
+- horizontalBar, area and donut use the same fields as bar, line and pie respectively. groupedBar and stackedBar require a category and multiple numeric measures. combination requires a category and exactly two numeric measures (bar then line).
 - "none": multi-column raw list/unaggregated table where no 2D chart fits.
 
 The "code" value must be valid inside a JSON string: escape every newline as \\n and every double quote

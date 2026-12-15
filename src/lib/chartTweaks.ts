@@ -6,7 +6,7 @@
 // null and the caller falls through to the normal engine pipeline —
 // nothing here can accidentally swallow a real question.
 
-export type ChartTypeOverride = "bar" | "line" | "pie" | "scatter" | "kpi" | "table";
+export type ChartTypeOverride = Exclude<import("./llm").ChartConfig["type"], "none"> | "table";
 export type SortOverride = "asc" | "desc";
 
 export interface ChartTweak {
@@ -15,6 +15,12 @@ export interface ChartTweak {
 }
 
 const CHART_TYPE_PATTERNS: Array<{ pattern: RegExp; type: ChartTypeOverride }> = [
+  { pattern: /\bhorizontal bar\b/, type: "horizontalBar" },
+  { pattern: /\bgrouped bar\b/, type: "groupedBar" },
+  { pattern: /\bstacked bar\b/, type: "stackedBar" },
+  { pattern: /\barea\b/, type: "area" },
+  { pattern: /\bdonut\b/, type: "donut" },
+  { pattern: /\bcombination\b/, type: "combination" },
   { pattern: /\bbar\s?(chart|graph)?\b|\bhorizontal bar\b/, type: "bar" },
   { pattern: /\bline\s?(chart|graph)?\b|\btrend line\b/, type: "line" },
   { pattern: /\bpie\s?(chart|graph)?\b/, type: "pie" },

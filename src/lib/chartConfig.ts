@@ -1,6 +1,19 @@
 import type { ChartConfig } from "./llm";
 
-export const ALLOWED_CHART_TYPES = ["bar", "line", "pie", "scatter", "kpi", "none"] as const;
+export const ALLOWED_CHART_TYPES = [
+  "bar",
+  "horizontalBar",
+  "groupedBar",
+  "stackedBar",
+  "line",
+  "area",
+  "pie",
+  "donut",
+  "combination",
+  "scatter",
+  "kpi",
+  "none"
+] as const;
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_AXIS_NAME_LENGTH = 200;

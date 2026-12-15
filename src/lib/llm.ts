@@ -20,7 +20,7 @@ export interface HistoryTurn {
 }
 
 export interface ChartConfig {
-  type: "bar" | "line" | "pie" | "scatter" | "kpi" | "none";
+  type: typeof import("./chartConfig").ALLOWED_CHART_TYPES[number];
   title: string;
   xAxis?: string;
   yAxis?: string;

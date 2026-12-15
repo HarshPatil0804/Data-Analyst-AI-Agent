@@ -1,34 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import * as echarts from "echarts/core";
-import { BarChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
-import {
-  GridComponent,
-  LegendComponent,
-  TitleComponent,
-  TooltipComponent,
-} from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
+import type { ECharts } from "echarts/core";
+import { useTranslation } from "react-i18next";
+import { registry, buildChart } from "../lib/chartRegistry";
+import { chooseChartType } from "../lib/chartSelection";
 import type { ChartConfig } from "../lib/llm";
 import type { QueryResult } from "../lib/duckdb";
-import { formatDisplayValue, roundForDisplay } from "../lib/formatValue";
+
 import { useTheme } from "../contexts/ThemeContext";
 import { BigNumberDisplay } from "./BigNumberDisplay";
 import { validateChartConfig } from "../lib/chartConfig";
 import { downloadChartDataUrl } from "../lib/downloadChartPng";
 
-echarts.use([
-  BarChart,
-  LineChart,
-  PieChart,
-  ScatterChart,
-  GridComponent,
-  LegendComponent,
-  TitleComponent,
-  TooltipComponent,
-  CanvasRenderer,
-]);
-
-export type DisplayChartType = "bar" | "line" | "pie" | "scatter" | "kpi" | "table";
+export type DisplayChartType = import("../lib/chartTweaks").ChartTypeOverride;
 
 interface ChartViewerProps {
   chart?: ChartConfig | null;
@@ -49,6 +32,7 @@ export function ChartViewer({
   chartTypeOverride,
   onPinToDashboard,
 }: ChartViewerProps) {
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const colors = isDark ? PALETTE_DARK : PALETTE_LIGHT;
@@ -58,7 +42,7 @@ export function ChartViewer({
 
   const [isPinned, setIsPinned] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
+  const chartRef = useRef<ECharts | null>(null);
 
   // Treat model-generated chart config as untrusted and validate it against
   // the real result columns.
@@ -76,7 +60,7 @@ export function ChartViewer({
       return safeChart.type as DisplayChartType;
     }
     if (result.columns.length >= 2) {
-      return "bar";
+      return safeChart?.type === "none" ? "table" : chooseChartType(result)?.type ?? "bar";
     }
     return "table";
   }, [chartTypeOverride, safeChart, result]);
@@ -115,207 +99,59 @@ export function ChartViewer({
   }, [safeChart, result]);
 
   const echartsOption = useMemo(() => {
-    const title = safeChart?.title || `${yAxisKey} by ${xAxisKey}`;
-    const baseTooltip = {
-      // richText renders plain text with no HTML interpretation, so dataset
-      // labels and column names cannot inject markup.
-      renderMode: "richText" as const,
-      backgroundColor: isDark ? "#2a2740" : "#ffffff",
-      borderColor: splitLineColor,
+    if (activeType === "table" || activeType === "kpi") return null;
+    const spec = buildChart(activeType, result, xAxisKey, yAxisKey);
+    if (!spec) return null;
+    const numbers = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 12 });
+    return {
+      ...spec,
+      color: colors,
       textStyle: { color: textColor },
+      title: { text: safeChart?.title || t("chart." + activeType), textStyle: { color: textColor, fontSize: 14 } },
+      legend: { bottom: 0, textStyle: { color: mutedTextColor } },
+      grid: { left: "4%", right: "5%", bottom: 55, containLabel: true },
+      tooltip: {
+        renderMode: "richText",
+        backgroundColor: isDark ? "#2a2740" : "#ffffff",
+        borderColor: splitLineColor,
+        textStyle: { color: textColor },
+        valueFormatter: (v: unknown) => typeof v === "number" ? numbers.format(v) : String(v),
+      },
     };
+  }, [activeType, safeChart, result, xAxisKey, yAxisKey, isDark, colors, textColor, mutedTextColor, splitLineColor, t, i18n.language]);
 
-    if (activeType === "bar") {
-      const xData = result.rows.map((r) => String(r[xAxisKey] ?? ""));
-      const yData = result.rows.map((r) => roundForDisplay(Number(r[yAxisKey]) || 0));
-
-      return {
-        title: { text: title, textStyle: { color: textColor, fontSize: 14, fontWeight: "600" } },
-        tooltip: {
-          ...baseTooltip,
-          trigger: "axis",
-          formatter: (params: any) => {
-            const item = Array.isArray(params) ? params[0] : params;
-            return `${String(item?.name ?? "")}\n${yAxisKey}: ${formatDisplayValue(item?.value)}`;
-          },
-        },
-        grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-        xAxis: {
-          type: "category",
-          data: xData,
-          axisLabel: { color: mutedTextColor, rotate: xData.length > 8 ? 30 : 0 },
-          axisLine: { lineStyle: { color: splitLineColor } },
-        },
-        yAxis: {
-          type: "value",
-          axisLabel: { color: mutedTextColor, formatter: (val: number) => formatDisplayValue(val) },
-          splitLine: { lineStyle: { color: splitLineColor, type: "dashed" } },
-        },
-        series: [
-          {
-            name: yAxisKey,
-            type: "bar",
-            data: yData,
-            itemStyle: {
-              color: colors[0],
-              borderRadius: [6, 6, 0, 0],
-            },
-          },
-        ],
-      };
-    }
-
-    if (activeType === "line") {
-      const xData = result.rows.map((r) => String(r[xAxisKey] ?? ""));
-      const yData = result.rows.map((r) => roundForDisplay(Number(r[yAxisKey]) || 0));
-
-      return {
-        title: { text: title, textStyle: { color: textColor, fontSize: 14, fontWeight: "600" } },
-        tooltip: {
-          ...baseTooltip,
-          trigger: "axis",
-          formatter: (params: any) => {
-            const item = Array.isArray(params) ? params[0] : params;
-            return `${String(item?.name ?? "")}\n${yAxisKey}: ${formatDisplayValue(item?.value)}`;
-          },
-        },
-        grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-        xAxis: {
-          type: "category",
-          data: xData,
-          axisLabel: { color: mutedTextColor, rotate: xData.length > 8 ? 30 : 0 },
-          axisLine: { lineStyle: { color: splitLineColor } },
-        },
-        yAxis: {
-          type: "value",
-          axisLabel: { color: mutedTextColor, formatter: (val: number) => formatDisplayValue(val) },
-          splitLine: { lineStyle: { color: splitLineColor, type: "dashed" } },
-        },
-        series: [
-          {
-            name: yAxisKey,
-            type: "line",
-            smooth: true,
-            data: yData,
-            symbolSize: 8,
-            lineStyle: { width: 3, color: colors[0] },
-            itemStyle: { color: colors[0] },
-            areaStyle: {
-              color: {
-                type: "linear",
-                x: 0,
-                y: 0,
-                x2: 0,
-                y2: 1,
-                colorStops: [
-                  { offset: 0, color: colors[0] + "66" },
-                  { offset: 1, color: colors[0] + "00" },
-                ],
-              },
-            },
-          },
-        ],
-      };
-    }
-
-    if (activeType === "pie") {
-      const pieData = result.rows.map((r, i) => ({
-        name: String(r[xAxisKey] ?? `Item ${i + 1}`),
-        value: roundForDisplay(Number(r[yAxisKey]) || 0),
-      }));
-
-      return {
-        title: { text: title, textStyle: { color: textColor, fontSize: 14, fontWeight: "600" } },
-        tooltip: {
-          ...baseTooltip,
-          trigger: "item",
-          formatter: (params: any) =>
-            `${String(params?.name ?? "")}: ${formatDisplayValue(params?.value)} (${params?.percent ?? 0}%)`,
-        },
-        legend: {
-          orient: "horizontal",
-          bottom: 0,
-          textStyle: { color: mutedTextColor },
-        },
-        color: colors,
-        series: [
-          {
-            name: yAxisKey,
-            type: "pie",
-            radius: ["40%", "70%"],
-            avoidLabelOverlap: true,
-            itemStyle: { borderRadius: 8, borderColor: isDark ? "#1e1b2e" : "#ffffff", borderWidth: 2 },
-            label: { show: true, color: textColor, formatter: "{b}: {d}%" },
-            data: pieData,
-          },
-        ],
-      };
-    }
-
-    if (activeType === "scatter") {
-      const scatterData = result.rows.map((r) => [
-        roundForDisplay(Number(r[xAxisKey]) || 0),
-        roundForDisplay(Number(r[yAxisKey]) || 0),
-      ]);
-
-      return {
-        title: { text: title, textStyle: { color: textColor, fontSize: 14, fontWeight: "600" } },
-        tooltip: {
-          ...baseTooltip,
-          trigger: "item",
-          formatter: (params: any) =>
-            `${xAxisKey}: ${formatDisplayValue(params?.value?.[0])}\n${yAxisKey}: ${formatDisplayValue(params?.value?.[1])}`,
-        },
-        grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-        xAxis: {
-          type: "value",
-          name: xAxisKey,
-          axisLabel: { color: mutedTextColor },
-          splitLine: { lineStyle: { color: splitLineColor, type: "dashed" } },
-        },
-        yAxis: {
-          type: "value",
-          name: yAxisKey,
-          axisLabel: { color: mutedTextColor },
-          splitLine: { lineStyle: { color: splitLineColor, type: "dashed" } },
-        },
-        series: [
-          {
-            type: "scatter",
-            symbolSize: 12,
-            itemStyle: { color: colors[0] },
-            data: scatterData,
-          },
-        ],
-      };
-    }
-
-    return null;
-  }, [activeType, safeChart, result, xAxisKey, yAxisKey, isDark, colors, textColor, mutedTextColor, splitLineColor]);
-
+  const [status, setStatus] = useState<{ option: typeof echartsOption; failed: boolean }>();
+  const ready = status?.option === echartsOption && !status?.failed;
+  const failed = status?.option === echartsOption && status?.failed;
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || !echartsOption || activeType === "kpi" || activeType === "table") {
-      if (chartRef.current) {
-        chartRef.current.dispose();
-        chartRef.current = null;
-      }
-      return;
-    }
-
-    const instance = echarts.init(el, undefined, { renderer: "canvas" });
-    chartRef.current = instance;
-    instance.setOption(echartsOption, true);
-
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(el);
-
-    return () => {
-      observer.disconnect();
-      instance.dispose();
+    if (!el || !echartsOption || activeType === "table" || activeType === "kpi") return;
+    let cancelled = false;
+    let instance: ECharts | undefined;
+    let observer: ResizeObserver | undefined;
+    function dispose() {
+      observer?.disconnect();
       if (chartRef.current === instance) chartRef.current = null;
+      instance?.dispose();
+      instance = undefined;
+    }
+    registry[activeType].load().then(({ init }) => {
+      if (cancelled) return;
+      instance = init(el, isDark ? "dark" : undefined, { renderer: "canvas" });
+      instance.setOption(echartsOption, true);
+      observer = new ResizeObserver(() => instance?.resize());
+      observer.observe(el);
+      chartRef.current = instance;
+      setStatus({ option: echartsOption, failed: false });
+    }).catch(() => {
+      dispose();
+      if (!cancelled) setStatus({ option: echartsOption, failed: true });
+    });
+    return () => {
+      cancelled = true;
+      dispose();
     };
-  }, [echartsOption, activeType]);
+  }, [echartsOption, activeType, isDark]);
 
   function handleExportPng() {
     const instance = chartRef.current;
@@ -323,7 +159,7 @@ export function ChartViewer({
     const dataUrl = instance.getDataURL({
       type: "png",
       pixelRatio: 2,
-      backgroundColor: "#ffffff",
+      backgroundColor: isDark ? "#1e1b2e" : "#ffffff",
     });
     downloadChartDataUrl(dataUrl, `${yAxisKey}_by_${xAxisKey}`);
   }
@@ -333,28 +169,21 @@ export function ChartViewer({
     if (onPinToDashboard) {
       const fallbackType = activeType === "table" ? "none" : activeType;
       onPinToDashboard({
-        chart: safeChart || { type: fallbackType, title: `${yAxisKey} by ${xAxisKey}`, xAxis: xAxisKey, yAxis: yAxisKey },
+        chart: { type: fallbackType, title: safeChart?.title || t("chart." + activeType), xAxis: xAxisKey, yAxis: yAxisKey },
         result,
       });
     }
     setTimeout(() => setIsPinned(false), 2500);
   }
 
-  const chartTypes: { id: DisplayChartType; label: string }[] = [
-    { id: "bar", label: "Bar" },
-    { id: "line", label: "Line" },
-    { id: "pie", label: "Pie" },
-    { id: "scatter", label: "Scatter" },
-    { id: "kpi", label: "KPI" },
-    { id: "table", label: "Table" },
-  ];
+  const chartTypes = [...Object.keys(registry), "kpi", "table"] as DisplayChartType[];
 
   return (
     <div className="clay p-5 mb-4 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-surface-muted)]">
         <div>
           <h3 className="text-sm font-semibold text-[var(--color-text)]">
-            {safeChart?.title || `${yAxisKey} Visual Insight`}
+            {safeChart?.title || t("chart." + activeType)}
           </h3>
           {explanation && (
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{explanation}</p>
@@ -362,45 +191,46 @@ export function ChartViewer({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center p-1 rounded-xl bg-[var(--color-surface-muted)]">
+          <div className="flex flex-wrap items-center p-1 rounded-xl bg-[var(--color-surface-muted)]">
             {chartTypes.map((ct) => (
               <button
-                key={ct.id}
-                onClick={() => setActiveType(ct.id)}
+                key={ct}
+                onClick={() => setActiveType(ct)}
                 className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-all ${
-                  activeType === ct.id
+                  activeType === ct
                     ? "bg-[var(--color-accent)] text-white shadow-sm"
                     : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 }`}
               >
-                {ct.label}
+                {t("chart." + ct)}
               </button>
             ))}
           </div>
 
           {echartsOption && activeType !== "table" && activeType !== "kpi" && (
             <button
+              disabled={!ready}
               onClick={handleExportPng}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl clay clay-pressable text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
-              title="Download this chart as a PNG image"
+              title={t("answer.downloadPng")}
             >
               <span>⬇</span>
               <span>PNG</span>
             </button>
           )}
 
-          <button
+          {onPinToDashboard && (<button
             onClick={handlePin}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl clay clay-pressable transition-all ${
               isPinned
                 ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
                 : "text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
             }`}
-            title="Pin this chart configuration to Dashboard"
+            title={t("answer.pin")}
           >
             <span>📌</span>
-            <span>{isPinned ? "Pinned!" : "Pin to Dashboard"}</span>
-          </button>
+            <span>{t(isPinned ? "answer.pinned" : "answer.pin")}</span>
+          </button>)}
         </div>
       </div>
 
@@ -413,10 +243,15 @@ export function ChartViewer({
         </div>
       ) : activeType === "table" ? (
         <p key="table" className="text-xs text-[var(--color-text-muted)] py-2">
-          Showing the data table below.
+          {t("answer.tableNote", "Showing the data table below.")}
         </p>
+      ) : !echartsOption ? (
+        <p key="fallback" role="alert">{t("answer.chartUnavailable")}</p>
       ) : (
-        <div key="chart" ref={containerRef} className="w-full h-[320px]" />
+        <div key={activeType}>
+          {failed && <p role="alert">{t("answer.tableNote")}</p>}
+          <div hidden={failed} ref={containerRef} aria-busy={!ready && !failed} className="w-full h-[320px]" />
+        </div>
       )}
     </div>
   );
