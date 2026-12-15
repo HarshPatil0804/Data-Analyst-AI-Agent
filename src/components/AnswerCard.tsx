@@ -6,6 +6,8 @@ import { PROVIDER_OPTIONS, type ProviderId } from "../lib/providers";
 import { chooseChartType } from "../lib/chartSelection";
 import { ResultTable } from "./ResultTable";
 import { ChartViewer } from "./ChartViewer";
+import { SpeechPlayer } from "./SpeechPlayer";
+import { stripMarkdownForSpeech } from "../lib/language";
 
 interface AnswerCardProps {
   turn: ConversationTurn;
@@ -51,7 +53,15 @@ export function AnswerCard({
 }: AnswerCardProps) {
   const { t } = useTranslation();
   const { stage, question, sql, engine, provider, result, narrative, statsSummary, error, attemptsUsed, summary } = turn;
+  const explanation = turn.explanation ?? null;
   const [copied, setCopied] = useState(false);
+  const speechText = useMemo(() => {
+    const parts = [summary, explanation, narrative].filter((part): part is string => Boolean(part));
+    const combined = stripMarkdownForSpeech(parts.join(". "));
+    if (combined) return combined;
+    if (stage === "done" && result) return t("voice.answerReady", { defaultValue: "The answer is ready in the table." });
+    return "";
+  }, [summary, explanation, narrative, stage, result, t]);
 
   const isBusy =
     stage === "generating-sql" ||
@@ -140,15 +150,18 @@ export function AnswerCard({
           </div>
 
           {stage === "done" && (
-            <button
-              onClick={() => onRegenerate(turn.id)}
-              disabled={disableActions}
-              title={t("answer.regenerateTitle", { defaultValue: "Ask this again, replacing this answer with a fresh attempt" })}
-              aria-label={t("answer.regenerate")}
-              className="flex-shrink-0 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] disabled:opacity-40 disabled:pointer-events-none"
-            >
-              ↻ {t("answer.regenerate")}
-            </button>
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <SpeechPlayer text={speechText} />
+              <button
+                onClick={() => onRegenerate(turn.id)}
+                disabled={disableActions}
+                title={t("answer.regenerateTitle", { defaultValue: "Ask this again, replacing this answer with a fresh attempt" })}
+                aria-label={t("answer.regenerate")}
+                className="flex-shrink-0 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                ↻ {t("answer.regenerate")}
+              </button>
+            </div>
           )}
         </div>
 
