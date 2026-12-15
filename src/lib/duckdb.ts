@@ -1,8 +1,8 @@
 import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
 import { DataType } from "apache-arrow";
 import type { Field } from "apache-arrow";
-import Papa from "papaparse";
-import { parseDataFile } from "./dataFile";
+import type { ParsedCsv } from "./csv";
+import { toEngineCsv } from "./datasetNormalization";
 
 export interface QueryResult {
   columns: string[];
@@ -11,18 +11,18 @@ export interface QueryResult {
 
 export class SqlExecutionError extends Error {}
 
+export const MAX_RESULT_ROWS = 5000;
+const QUERY_TIMEOUT_MS = 15_000;
+
 let dbSingleton: AsyncDuckDB | null = null;
 let dbInitPromise: Promise<AsyncDuckDB> | null = null;
+let latestLoadId = 0;
 
 /**
  * Lazily initializes a single shared AsyncDuckDB instance for the whole app.
  * Both @duckdb/duckdb-wasm and apache-arrow are dynamically imported here
  * (not at module top-level) so their JS glue code isn't part of the initial
- * page bundle — it's only fetched once someone actually uploads a CSV,
- * keeping the cold-load bundle smaller for everyone who's just looking
- * around. Uses the jsDelivr-hosted bundles so we don't need any special
- * Vite/worker bundling config, and duckdb-wasm auto-selects a bundle that
- * works without cross-origin-isolation headers (falls back to the MVP bundle).
+ * page bundle.
  */
 async function getDb(): Promise<AsyncDuckDB> {
   if (dbSingleton) return dbSingleton;
@@ -47,65 +47,112 @@ async function getDb(): Promise<AsyncDuckDB> {
 
     dbSingleton = db;
     return db;
-  })();
+  })().catch((err) => {
+    dbInitPromise = null;
+    throw err;
+  });
 
   return dbInitPromise;
 }
 
-/**
- * Registers a CSV file's contents as a queryable table (dropping/replacing
- * any existing table of the same name so re-uploads work cleanly).
- */
-export async function loadCsvAsTable(file: File, tableName: string): Promise<void> {
-  const db = await getDb();
-  const text = await file.text();
-  const virtualFileName = `${tableName}.csv`;
+/** Terminates the shared DuckDB worker and allows a clean re-initialization. */
+export async function resetDuckDb(): Promise<void> {
+  const db = dbSingleton;
+  dbSingleton = null;
+  dbInitPromise = null;
+  latestLoadId += 1;
+  if (db) {
+    try {
+      await db.terminate();
+    } catch {
+      // Already torn down.
+    }
+  }
+}
 
-  await db.registerFileText(virtualFileName, text);
+/**
+ * Registers a parsed dataset as a queryable table. Every format (CSV, XLSX,
+ * XLS, JSON) goes through the app's own parser and normalized representation
+ * first — Excel/JSON bytes are never handed to DuckDB's CSV reader. Silent
+ * parsing options (ignore_errors, null_padding) are off so bad rows surface
+ * as errors instead of disappearing. A newer upload supersedes an older one.
+ */
+export async function loadDatasetAsTable(parsed: ParsedCsv, tableName: string): Promise<void> {
+  const loadId = ++latestLoadId;
+  const db = await getDb();
+  const csvText = toEngineCsv(parsed);
+  const virtualFileName = `${tableName}_${loadId}.csv`;
+
+  await db.registerFileText(virtualFileName, csvText);
 
   const conn = await db.connect();
   try {
-    // 1st attempt: DuckDB native read with resilient parameters
+    if (loadId !== latestLoadId) return; // stale upload — do not overwrite newer data
     await conn.query(
       `CREATE OR REPLACE TABLE ${quoteIdent(tableName)} AS
-       SELECT * FROM read_csv_auto('${virtualFileName}', header=true, ignore_errors=true, null_padding=true)`
+       SELECT * FROM read_csv_auto('${virtualFileName}', header=true, ignore_errors=false, null_padding=false, sample_size=-1)`
     );
-  } catch (primaryErr) {
-    try {
-      // 2nd attempt: Resilient fallback — parse via app's dataFile parser (PapaParse/XLSX/JSON)
-      // which auto-detects delimiters (;, \t, |), quotes, and encodings, then unparse to standard CSV.
-      const parsed = await parseDataFile(file);
-      const cleanCsvText = Papa.unparse(parsed.rows);
-      const cleanVirtualFileName = `${tableName}_clean.csv`;
-
-      await db.registerFileText(cleanVirtualFileName, cleanCsvText);
-      await conn.query(
-        `CREATE OR REPLACE TABLE ${quoteIdent(tableName)} AS
-         SELECT * FROM read_csv_auto('${cleanVirtualFileName}', header=true, ignore_errors=true, null_padding=true)`
-      );
-    } catch (fallbackErr) {
-      throw new SqlExecutionError(
-        `DuckDB couldn't load this CSV: ${primaryErr instanceof Error ? primaryErr.message : String(primaryErr)}`
-      );
-    }
+  } catch (err) {
+    throw new SqlExecutionError(
+      `DuckDB couldn't load this dataset: ${err instanceof Error ? err.message : String(err)}`
+    );
   } finally {
-    await conn.close();
+    try {
+      await conn.close();
+    } catch {
+      // Connection may already be dead on timeout.
+    }
+    try {
+      await db.dropFile(virtualFileName);
+    } catch {
+      // Best-effort cleanup.
+    }
   }
 }
 
 export async function runQuery(sql: string): Promise<QueryResult> {
   const db = await getDb();
   const conn = await db.connect();
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
   try {
-    const result = await conn.query(sql);
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new SqlExecutionError(`Query timed out after ${QUERY_TIMEOUT_MS / 1000}s.`));
+      }, QUERY_TIMEOUT_MS);
+    });
+
+    const result = await Promise.race([conn.query(sql), timeoutPromise]);
     const fields = result.schema.fields;
     const columns = fields.map((f) => f.name);
-    const rows = result.toArray().map((row) => serializeRow(row.toJSON(), fields));
+    const rows = result
+      .toArray()
+      .slice(0, MAX_RESULT_ROWS)
+      .map((row) => serializeRow(row.toJSON(), fields));
     return { columns, rows };
   } catch (err) {
+    if (err instanceof SqlExecutionError) throw err;
     throw new SqlExecutionError(err instanceof Error ? err.message : String(err));
   } finally {
-    await conn.close();
+    if (timer) clearTimeout(timer);
+    if (timedOut) {
+      // A hung DuckDB worker cannot be reused safely — tear it down so the
+      // next question starts from a fresh instance.
+      try {
+        conn.close();
+      } catch {
+        // ignore
+      }
+      await resetDuckDb();
+    } else {
+      try {
+        await conn.close();
+      } catch {
+        // ignore
+      }
+    }
   }
 }
 
@@ -141,7 +188,8 @@ function serializeRow(
   return out;
 }
 
-// Basic identifier quoting so table/column names with odd characters don't break a query.
+// Basic identifier quoting so table/column names with odd characters or
+// Unicode don't break a query.
 export function quoteIdent(ident: string): string {
   return `"${ident.replace(/"/g, '""')}"`;
 }

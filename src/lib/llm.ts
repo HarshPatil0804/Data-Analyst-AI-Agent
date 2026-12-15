@@ -1,4 +1,5 @@
 import { isProviderId, DEFAULT_PROVIDER, type ProviderId } from "./providers";
+import { validateChartConfig } from "./chartConfig";
 
 export class LlmError extends Error {}
 
@@ -37,7 +38,7 @@ interface GenerateQueryResponse {
   engine?: string;
   code?: string;
   explanation?: string;
-  chart?: ChartConfig | null;
+  chart?: unknown;
   error?: string;
   provider?: string;
 }
@@ -99,7 +100,9 @@ export async function generateQuery(
     engine: data.engine,
     code: data.code ?? "",
     explanation: data.explanation,
-    chart: data.chart ?? null,
+    // Treat model-generated chart config as untrusted: unsupported types and
+    // invalid shapes are rejected before they reach the renderer.
+    chart: validateChartConfig(data.chart),
     provider: isProviderId(data.provider) ? data.provider : DEFAULT_PROVIDER,
   };
 }

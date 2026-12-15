@@ -1,5 +1,11 @@
 import * as XLSX from "xlsx";
-import { buildParsedTable, MAX_ACCEPTED_SIZE_BYTES, CsvValidationError, type ParsedCsv } from "./csv";
+import {
+  buildParsedTable,
+  MAX_ACCEPTED_SIZE_BYTES,
+  CsvValidationError,
+  resolveColumnNames,
+  type ParsedCsv,
+} from "./csv";
 
 export function assertIsXlsxFile(file: File): void {
   const lower = file.name.toLowerCase();
@@ -58,16 +64,19 @@ export async function parseXlsxFile(file: File): Promise<ParsedCsv> {
   }
 
   const [headerRow, ...dataRows] = grid;
-  const rawColumns = headerRow.map((cell, i) => {
-    const name = String(cell ?? "").trim();
-    return name || `column_${i + 1}`; // guard against a blank header cell
-  });
-
-  const rows: Record<string, string>[] = dataRows.map((row) =>
-    Object.fromEntries(rawColumns.map((col, i) => [col, String(row[i] ?? "")]))
+  const { names: rawColumns, warnings: headerWarnings } = resolveColumnNames(
+    headerRow.map((cell) => String(cell ?? ""))
   );
 
-  const extraWarnings: string[] = [];
+  const rows: Record<string, string>[] = dataRows.map((row) => {
+    const out: Record<string, string> = {};
+    rawColumns.forEach((col, i) => {
+      out[col] = String(row[i] ?? "");
+    });
+    return out;
+  });
+
+  const extraWarnings: string[] = [...headerWarnings];
   if (workbook.SheetNames.length > 1) {
     extraWarnings.push(
       `This file has ${workbook.SheetNames.length} sheets — only "${sheetName}" (the first one) was loaded.`

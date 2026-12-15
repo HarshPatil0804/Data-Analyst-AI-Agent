@@ -4,7 +4,7 @@ import type { ParsedCsv } from "./csv";
 import type { QueryResult } from "./duckdb";
 
 describe("buildSchemaDescription", () => {
-  it("includes the table name, column names/types, and sample rows", () => {
+  it("includes the table name, row count, and column names/types without raw sample rows", () => {
     const csv: ParsedCsv = {
       fileName: "x.csv",
       totalRows: 2,
@@ -21,9 +21,11 @@ describe("buildSchemaDescription", () => {
 
     const description = buildSchemaDescription(csv);
     expect(description).toContain("Table name: data");
+    expect(description).toContain("Total rows: 2");
     expect(description).toContain("region (string)");
     expect(description).toContain("revenue (number)");
-    expect(description).toContain("North");
+    expect(description).not.toContain("North");
+    expect(description).not.toContain("100");
   });
 });
 

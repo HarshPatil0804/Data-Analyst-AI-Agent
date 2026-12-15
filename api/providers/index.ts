@@ -24,8 +24,7 @@ export const DEFAULT_PROVIDER: ProviderId = "groq";
 
 // Order the automatic failover cascades through when the preferred
 // provider fails — roughly by capability/speed/free-tier generosity, with
-// Cohere deliberately last given its much lower monthly-call cap (~1,000/mo
-// vs. the others' per-minute/per-day windows).
+// Cohere deliberately last given its much lower monthly-call cap.
 export const FALLBACK_ORDER: ProviderId[] = ["groq", "gemini", "mistral", "cerebras", "cohere"];
 
 export function isProviderId(value: unknown): value is ProviderId {
@@ -45,18 +44,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 export interface FallbackResult {
   raw: string;
-  /** Which provider actually produced the answer — may differ from what was requested. */
   providerUsed: ProviderId;
   attempted: ProviderId[];
 }
 
 /**
  * Tries the preferred provider first, then cascades through the rest of
- * FALLBACK_ORDER on ANY failure — a rate limit, a server error, a timeout,
- * an empty/malformed response — skipping any provider whose API key isn't
- * configured on this deployment. Only throws once every configured
- * provider has been tried and failed, so a single busy provider no longer
- * means "server busy" as long as at least one other is available.
+ * FALLBACK_ORDER on ANY failure — skipping any provider whose API key is not
+ * configured. Only throws once every configured provider has been tried.
  */
 export async function callWithFallback(
   preferredProvider: ProviderId,
@@ -68,12 +63,9 @@ export async function callWithFallback(
   const configured = order.filter((id) => Boolean(process.env[PROVIDERS[id].envKey]));
 
   if (configured.length === 0) {
-    throw new ProviderError(
-      `Server has no AI provider configured. Add at least one of: ${order
-        .map((id) => PROVIDERS[id].envKey)
-        .join(", ")}.`,
-      500
-    );
+    log("no_provider_configured", {});
+    // Do not expose deployment configuration details to the caller.
+    throw new ProviderError("The AI service is not configured on this server.", 500);
   }
 
   const attempted: ProviderId[] = [];
@@ -90,12 +82,9 @@ export async function callWithFallback(
     } catch (err) {
       log("provider_attempt_failed", {
         provider: id,
+        status: err instanceof ProviderError ? err.status : undefined,
         message: err instanceof Error ? err.message : String(err),
       });
-      // Deliberately no special-casing here — every failure mode (rate
-      // limit, 5xx, timeout, empty response) is treated as "try the next
-      // provider," since the whole point of this loop is resilience
-      // against any single provider being unavailable.
     }
   }
 

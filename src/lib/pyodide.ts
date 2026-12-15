@@ -1,3 +1,6 @@
+import type { ParsedCsv } from "./csv";
+import { toPythonPayload } from "./datasetNormalization";
+
 export class PythonExecutionError extends Error {}
 
 export interface PythonResult {
@@ -8,31 +11,49 @@ export interface PythonResult {
 interface PendingRequest {
   resolve: (value: string | undefined) => void;
   reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
 }
+
+const RUN_TIMEOUT_MS = 15_000;
+const LOAD_TIMEOUT_MS = 120_000;
 
 let worker: Worker | null = null;
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
-// Tracks which File is currently loaded as `df` in the live worker. Reset on
-// worker crash so a stale "already loaded" assumption can't survive a
-// worker being silently replaced underneath it.
-let loadedFile: File | null = null;
-// Tracks an in-flight load so a background warm-up (Phase 25) and a real
-// question arriving moments later don't both trigger their own separate
-// "loadCsv" round trip for the same file — the second caller just awaits
-// the first's promise instead. Keyed by file reference so switching to a
-// genuinely different file while a load is in flight still starts fresh
-// rather than waiting on the wrong file's promise.
-let loadingFile: File | null = null;
+// Tracks which normalized dataset is currently loaded as `df` in the live worker.
+let loadedDataset: ParsedCsv | null = null;
+let loadingDataset: ParsedCsv | null = null;
 let loadingPromise: Promise<void> | null = null;
+let latestLoadId = 0;
+
+function rejectAllPending(message: string): void {
+  for (const [id, entry] of pending) {
+    clearTimeout(entry.timer);
+    entry.reject(new PythonExecutionError(message));
+    pending.delete(id);
+  }
+}
+
+function terminateWorker(message: string): void {
+  rejectAllPending(message);
+  if (worker) {
+    try {
+      worker.terminate();
+    } catch {
+      // Already terminated.
+    }
+  }
+  worker = null;
+  loadedDataset = null;
+  loadingDataset = null;
+  loadingPromise = null;
+  latestLoadId += 1;
+}
 
 /**
  * Lazily creates a single shared Worker running Pyodide off the main thread
- * (see pyodideWorker.ts). Only created the first time a question actually
- * routes to Python — most questions never need it, and it's a heavy download.
- * Running it in a Worker (the same pattern DuckDB-WASM already uses
- * internally) keeps the UI responsive during load and execution instead of
- * freezing while WASM initializes on the main thread.
+ * (see pyodideWorker.ts). Only created when a question routes to Python or
+ * after a data upload warms it up.
  */
 function getWorker(): Worker {
   if (worker) return worker;
@@ -43,6 +64,7 @@ function getWorker(): Worker {
     const { id, ok, result, error } = event.data ?? {};
     const entry = pending.get(id);
     if (!entry) return;
+    clearTimeout(entry.timer);
     pending.delete(id);
     if (ok) entry.resolve(result);
     else entry.reject(new PythonExecutionError(error ?? "Python execution failed."));
@@ -50,52 +72,58 @@ function getWorker(): Worker {
 
   worker.onerror = (event) => {
     const message = event.message || "The Python worker crashed unexpectedly.";
-    for (const [id, entry] of pending) {
-      entry.reject(new PythonExecutionError(message));
-      pending.delete(id);
-    }
-    // The worker is in an unknown state after a crash — drop it so the next
-    // call creates a fresh one instead of talking to a dead worker forever.
-    worker = null;
-    loadedFile = null;
+    terminateWorker(message);
   };
 
   return worker;
 }
 
-function sendToWorker(type: "loadCsv" | "runCode", payload: string): Promise<string | undefined> {
+function sendToWorker(
+  type: "loadDataset" | "runCode",
+  payload: string,
+  timeoutMs: number
+): Promise<string | undefined> {
   const w = getWorker();
   const id = nextRequestId++;
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      // Runaway or hung execution — terminate the worker so the next call
+      // gets a clean one instead of waiting forever.
+      terminateWorker(
+        type === "runCode"
+          ? `Python execution timed out after ${Math.round(timeoutMs / 1000)}s.`
+          : "Loading the Python engine timed out."
+      );
+    }, timeoutMs);
+    pending.set(id, { resolve, reject, timer });
     w.postMessage({ id, type, payload });
   });
 }
 
-/** Whether this exact File is already loaded as `df` in the current worker. */
-export function isDataFrameLoaded(file: File): boolean {
-  return loadedFile === file;
+/** Whether this exact parsed dataset is already loaded as `df` in the current worker. */
+export function isDataFrameLoaded(dataset: ParsedCsv): boolean {
+  return loadedDataset === dataset;
 }
 
 /**
- * Loads the CSV's contents into a pandas DataFrame available as `df` in
- * Python. Safe to call before every Python question — it's a no-op if this
- * exact File is already loaded, and if a load for this exact File is
- * already in flight (e.g. a background warm-up that hasn't finished yet),
- * this just awaits that same load instead of starting a redundant one.
+ * Loads the normalized dataset into a pandas DataFrame available as `df` in
+ * Python. A newer dataset supersedes any older in-flight load.
  */
-export function loadCsvIntoDataframe(file: File): Promise<void> {
-  if (loadedFile === file) return Promise.resolve();
-  if (loadingFile === file && loadingPromise) return loadingPromise;
+export function loadDatasetIntoDataframe(dataset: ParsedCsv): Promise<void> {
+  if (loadedDataset === dataset) return Promise.resolve();
+  if (loadingDataset === dataset && loadingPromise) return loadingPromise;
 
-  loadingFile = file;
+  const loadId = ++latestLoadId;
+  loadingDataset = dataset;
   loadingPromise = (async () => {
-    const text = await file.text();
-    await sendToWorker("loadCsv", text);
-    loadedFile = file;
+    const payload = toPythonPayload(dataset);
+    await sendToWorker("loadDataset", payload, LOAD_TIMEOUT_MS);
+    if (loadId === latestLoadId) {
+      loadedDataset = dataset;
+    }
   })().finally(() => {
-    if (loadingFile === file) {
-      loadingFile = null;
+    if (loadingDataset === dataset) {
+      loadingDataset = null;
       loadingPromise = null;
     }
   });
@@ -106,8 +134,6 @@ export function loadCsvIntoDataframe(file: File): Promise<void> {
  * Pure logic, exported separately so it's unit-testable without needing a
  * real Worker: whether to skip the background Pyodide warm-up because the
  * browser has signalled the person is on a metered/data-saver connection.
- * `navigator.connection` is Chromium-only and experimental, so this is a
- * best-effort check, not a guarantee — absence of the API just means "don't skip."
  */
 export function shouldSkipBackgroundWarmup(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -117,34 +143,31 @@ export function shouldSkipBackgroundWarmup(): boolean {
 }
 
 /**
- * Kicks off the Pyodide download + CSV load in the background right after a
- * successful upload, well before any question is asked — see Phase 25.
- * Purely an optimization: if it fails for any reason (offline, a CDN
- * hiccup), the normal lazy-load path above still runs exactly as before the
- * first time a question actually routes to Python. Errors here are
- * swallowed on purpose — a background prefetch failing must never surface
- * to the user as if something actually went wrong.
+ * Kicks off the Pyodide download + dataset load in the background after an
+ * upload. Purely an optimization; errors are swallowed so a prefetch failure
+ * never surfaces to the user.
  */
-export function warmUpPyodide(file: File): void {
+export function warmUpPyodide(dataset: ParsedCsv): void {
   if (shouldSkipBackgroundWarmup()) return;
-  loadCsvIntoDataframe(file).catch(() => {
-    // Swallowed — see doc comment above.
+  loadDatasetIntoDataframe(dataset).catch(() => {
+    // Swallowed — the normal lazy-load path still runs on the first Python question.
   });
 }
 
-/** Forces the next loadCsvIntoDataframe call to actually reload, e.g. after the app-level reset. */
+/** Terminates the worker, cancels pending work, and frees WASM memory. */
 export function resetPythonState(): void {
-  loadedFile = null;
-  loadingFile = null;
-  loadingPromise = null;
+  terminateWorker("Python worker was reset.");
 }
 
-/** Executes model-generated Python code against the already-loaded `df`. */
+/** Executes generated Python code against the already-loaded `df`. */
 export async function runPythonCode(code: string): Promise<PythonResult> {
-  const raw = await sendToWorker("runCode", code);
+  const raw = await sendToWorker("runCode", code, RUN_TIMEOUT_MS);
   if (!raw) {
     throw new PythonExecutionError("Python worker returned no result.");
   }
-  const parsed = JSON.parse(raw) as { columns: string[]; records: Record<string, unknown>[] };
+  const parsed = JSON.parse(raw) as {
+    columns: string[];
+    records: Record<string, unknown>[];
+  };
   return { columns: parsed.columns, rows: parsed.records };
 }

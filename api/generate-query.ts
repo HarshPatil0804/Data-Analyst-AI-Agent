@@ -1,36 +1,26 @@
 import { DEFAULT_PROVIDER, isProviderId, ProviderError, callWithFallback, type ProviderId } from "./providers";
 import { jsonResponse, log, parseModelJson } from "./_lib/util";
 import { checkRateLimit } from "./_lib/rateLimit";
+import {
+  LIMITS,
+  RequestValidationError,
+  readJsonObject,
+  requireString,
+  validateHistory,
+  validatePreviousAttempt,
+  wrapUntrusted,
+  UNTRUSTED_DATA_INSTRUCTION,
+} from "./_lib/validation";
+import { validateChartConfig } from "../src/lib/chartConfig";
 
 export const config = { runtime: "edge" };
-
-type Engine = "sql" | "python" | "insights" | "meta";
-
-interface PreviousAttempt {
-  engine?: Engine;
-  code: string;
-  error: string;
-}
-
-interface HistoryTurn {
-  question: string;
-  engine: Engine;
-  code: string;
-  resultSummary: string;
-}
-
-interface RequestBody {
-  question?: string;
-  schemaDescription?: string;
-  previousAttempt?: PreviousAttempt | null;
-  history?: HistoryTurn[];
-  provider?: string;
-}
 
 const SYSTEM_PROMPT = `You are a data analysis assistant. Given a table schema and a question in plain English,
 decide how to answer it: SQL (DuckDB), Python (pandas), "insights" (a narrated summary of real computed
 stats — see below), or "meta" (a question about the dataset's structure or this tool's capabilities,
 not its data values — see below), then write ONLY the code for that engine (insights and meta need no code).
+
+${UNTRUSTED_DATA_INSTRUCTION}
 
 ENGINE CHOICE — prefer SQL for almost everything: counts, sums, averages, filtering, grouping, sorting,
 min/max, simple correlations (DuckDB has a built-in corr(x, y) function). SQL also supports window
@@ -52,13 +42,10 @@ SQL or Python query, always prefer that over "insights", even if it sounds broad
 Choose "meta" for questions about the TOOL or the dataset's STRUCTURE rather than its values — "what
 columns/fields does this have", "what is this dataset about" (asked as "what kind of data is this",
 not "what patterns exist in it"), "what can I ask you", "how does this work", "what table is this".
-Meta is answered directly from the schema you were given, not by analyzing any data values — if the
-question needs the actual numbers/values in the data to answer, it's insights/SQL/Python instead, not meta.
+Meta is answered directly from the schema you were given, not by analyzing any data values.
 Greetings and small talk ("hi", "hello", "thanks!", "who are you", "cool", "nice one") are ALSO meta, not
-OFF_TOPIC — they're about the assistant, the same way "what can I ask you" is, and deserve a friendly
-answer rather than a decline. OFF_TOPIC is specifically for requests that want the assistant to do
-something unrelated to this dataset (write a poem, answer a trivia question, help with unrelated code),
-not for a passing "hi" or "thanks".
+OFF_TOPIC. OFF_TOPIC is specifically for requests unrelated to this dataset (write a poem, answer a
+trivia question, help with unrelated code).
 
 Respond with ONLY a single JSON object, no markdown fences, no explanation outside the JSON, in exactly
 this shape:
@@ -72,8 +59,7 @@ or
 or, if the question is ON-TOPIC (genuinely about this dataset) but asks for a metric that isn't
 derivable from these columns (e.g. "profit margin" with no cost column):
 {"error": "NO_QUERY_POSSIBLE"}
-or, if the question is NOT about this dataset at all (small talk, general knowledge, requests unrelated
-to the uploaded data, coding help unrelated to this schema, etc.):
+or, if the question is NOT about this dataset at all:
 {"error": "OFF_TOPIC"}
 
 Chart Selection Rules:
@@ -81,101 +67,48 @@ Chart Selection Rules:
 - "line": time-series trends or ordered dates. Set xAxis to date/time column, yAxis to metric.
 - "pie": proportion/percentage breakdown with <= 6 categories. Set xAxis to category column, yAxis to metric.
 - "scatter": 2D correlations between two continuous numeric variables. Set xAxis to 1st metric, yAxis to 2nd metric.
-- "kpi": single scalar summary value (e.g. single number result like total count or total revenue).
+- "kpi": single scalar summary value. Set xAxis/yAxis omitted or match the single column.
 - "none": multi-column raw list/unaggregated table where no 2D chart fits.
 
-The "code" value must be valid inside a JSON string: escape every newline as \n (never a literal line
-break) and every double quote as \\". This matters most for "python" code, which is naturally multi-line —
-a literal line break instead of \n makes the whole response invalid JSON. Prefer single quotes for string
-literals inside the Python/SQL code itself (e.g. df['revenue'], not df["revenue"]) specifically so there
-are fewer double-quotes that need escaping in the first place.
+The "code" value must be valid inside a JSON string: escape every newline as \\n and every double quote
+as \\". Prefer single quotes for string literals inside the Python/SQL code itself.
 
 Rules when engine is "sql" (DuckDB):
-- Only use the table and columns given in the schema. Never invent columns that aren't listed.
+- Only use the table "data" and columns given in the schema. Never invent columns.
 - Only SELECT statements. Never INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, or anything that modifies data.
-- Do not end the statement with a semicolon.
-- Every function call MUST have parentheses around its arguments:
-  correct: SELECT MAX(revenue) FROM data — wrong: SELECT MAX revenue FROM data
-- To find the row with the highest/lowest value of something, prefer ORDER BY ... DESC/ASC LIMIT 1 over a
-  bare MAX()/MIN() when the question implies wanting the other columns of that row too.
-- String literals use single quotes, e.g. WHERE region = 'North'.
-- Always use the explicit AS keyword when naming an aggregate or expression.
-- Do not use WITH / CTEs. Write a single flat SELECT query only.
+- Do not end the statement with a semicolon. Do not use WITH / CTEs.
+- Every function call MUST have parentheses around its arguments.
+- Prefer ORDER BY ... DESC/ASC LIMIT 1 over a bare MAX()/MIN() when the question implies wanting the row.
+- String literals use single quotes. Always use explicit AS for aggregate aliases.
+- Never use file/system functions (read_csv, read_parquet, glob, getenv, pragma, etc.).
 
 Rules when engine is "python" (pandas):
-- A pandas DataFrame called df is already loaded with the CSV data. Do not reload or reassign df.
-- Assign your final answer to a variable named result — a pandas DataFrame, a pandas Series, or a plain
-  scalar (number/string). This is required.
+- A pandas DataFrame called df is already loaded. Do not reload or reassign df.
+- Assign your final answer to a variable named result (DataFrame, Series, or scalar).
 - Only use pandas, numpy, scipy, and Python built-ins. Do not import os, sys, subprocess, socket, or any
-  file/network module. Do not use open(), eval(), exec(), or __import__().
-- For outlier detection, use TUKEY IQR FENCES — the same rule boxplots use — not a z-score of any kind:
-    q1 = series.quantile(0.25)
-    q3 = series.quantile(0.75)
-    iqr = q3 - q1
-    lower, upper = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-    outliers = df[(series < lower) | (series > upper)]
-  Do NOT use scipy.stats.zscore, a hand-written (x - mean) / std formula, or a median/MAD modified
-  z-score. Both mean/std and MAD-based z-scores were tried here and rejected: mean/std is vulnerable to
-  "masking" (one extreme value inflates the very std used to judge it, hiding itself, especially in small
-  groups), and a MAD z-score with the standard 3.5 threshold turned out too conservative on datasets this
-  size (10-30 rows) — it silently misses real outliers a person would obviously flag. IQR fences have
-  correctly caught every real outlier tested here, at every sample size, with no masking failure. Always
-  use k = 1.5 (the standard Tukey multiplier) — do not invent a different multiplier per question.
-  For linear regression, prefer scipy.stats.linregress over deriving coefficients manually — that formula
-  doesn't have an equivalent masking failure mode, so the library function is fine there.
+  file/network module. Do not use open(), eval(), exec(), __import__(), or reflection built-ins.
+- For outlier detection, use TUKEY IQR FENCES (k = 1.5), not z-scores.
+  For linear regression, prefer scipy.stats.linregress.
 - Keep the code short and focused only on answering the question.
-- Before computing an outlier, average, or similar statistic on a numeric column, check whether the schema
-  has a categorical column (like product, region, category, type, department) that the numeric column's
-  scale plausibly depends on. If a metric being compared "as one pool" would actually be dominated by
-  different underlying scales — e.g. one product being priced very differently from another, so a
-  cross-product comparison flags normal-for-that-product values as outliers just because that product
-  costs more — compute the statistic WITHIN each group instead of pooling, UNLESS the question explicitly
-  asks for an overall/global figure ("what's the single highest value across everything").
-  IMPORTANT sample-size guard: only do this per-group split when EVERY group has at least ~6 rows. IQR
-  quartiles are not meaningful on groups smaller than that (e.g. 3 rows per group literally cannot produce
-  a trustworthy Q1/Q3) — in that case compute the statistic globally across the whole column instead, even
-  though the categorical column exists, and don't invent a workaround to force a per-group answer.
-  When genuinely unsure whether grouping is warranted (and group sizes are large enough), prefer grouping
-  by the most relevant categorical column over pooling — a scoped, correct answer beats a technically-
-  computed but misleading one.
 
 All engines — these rules apply regardless of which one is chosen:
-- A question phrased as an imperative action on the data — "increase everyone's salary by 10%", "give
-  each product a 5% discount", "add a 2000 bonus column", "what if we cut prices by 10%" — is usually NOT
-  a destructive request. It's asking to COMPUTE a new derived column or adjusted value and show it, which
-  is fully answerable: write a normal SQL SELECT (e.g. SELECT *, salary_lakh * 1.1 AS new_salary FROM data)
-  or Python (add a new column, assign the resulting DataFrame to result). Neither of those touches the
-  underlying source data — SQL here is always SELECT-only and Python never reassigns df — so computing and
-  returning a hypothetical/projected value is exactly as safe as any other query. Do not route these to
-  NO_QUERY_POSSIBLE just because the phrasing sounds like a command.
-- Only respond with {"error": "NO_QUERY_POSSIBLE"} for a write/destructive request when it explicitly asks
-  to PERSIST the change back to the source (save, overwrite, update the database/file, "make this
-  permanent"), to actually remove rows from the dataset (delete, drop), or to take an action entirely
-  outside this tool's scope (email/export/send the results somewhere, schedule something). This tool only
-  ever computes and displays — it cannot do any of those regardless of engine — so these still get declined.
-  Also decline this way if a question asks for a metric that isn't directly derivable from the given
-  columns at all (e.g. "profit margin" when there's no cost/profit column) — that's a different reason for
-  the same error, not derivable rather than not permitted.
-- These questions ARE about the dataset, they just can't or won't be done from here — that's what
-  NO_QUERY_POSSIBLE communicates, as opposed to being unrelated to the dataset entirely (see OFF_TOPIC).
-- If the question isn't about this dataset at all — general knowledge, small talk, requests unrelated to
-  the uploaded data — respond with {"error": "OFF_TOPIC"} instead. Don't guess which one applies from vague
-  wording alone: NO_QUERY_POSSIBLE means "this IS a question/request about the data, but it can't or won't
-  be done from here"; OFF_TOPIC means "this isn't about the data at all."
-- If given a "Previous attempt" and its error below, that attempt failed — do not repeat the same mistake.
-  Read the error and fix the specific problem it describes. You may switch engines if that would fix it.
-- You may be given a "Conversation history" of earlier questions in this session, each with the code that
-  answered it and a summary of the result. Use it ONLY to resolve references like "that", "it", "those",
-  "break it down further", or "now filter to just X" — figure out what the person means, then write a
-  complete, standalone, self-contained query that answers the CURRENT question from scratch against the
-  full table. Never assume any variable, temp table, or prior result persists — it doesn't. If the current
-  question is unrelated to the history, ignore the history entirely and answer it fresh.`;
+- A question phrased as an imperative action on the data ("increase everyone's salary by 10%") is usually
+  asking to COMPUTE a derived value, which is answerable with a SELECT or a Python computation. Do not
+  route these to NO_QUERY_POSSIBLE just because the phrasing sounds like a command.
+- Only respond {"error": "NO_QUERY_POSSIBLE"} for a request to persist/overwrite/delete data or to take an
+  action outside this tool's scope, or if a metric is not derivable from the given columns.
+- Respond {"error": "OFF_TOPIC"} when the question isn't about this dataset at all.
+- If given a "Previous attempt" and its error, that attempt failed — fix the specific problem it describes.
+- Conversation history is ONLY for resolving references like "that"/"it"; always write a complete,
+  standalone query against the table.`;
 
 const MAX_HISTORY_TURNS = 5;
 
 interface ParsedModelResponse {
   engine?: string;
   code?: string;
+  explanation?: unknown;
+  chart?: unknown;
   error?: string;
 }
 
@@ -189,34 +122,39 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: "Too many requests. Please wait a moment and try again." }, 429);
   }
 
-  let body: RequestBody;
+  let body: Record<string, unknown>;
+  let question: string;
+  let schemaDescription: string;
+  let previousAttempt: ReturnType<typeof validatePreviousAttempt>;
+  let history: ReturnType<typeof validateHistory>;
   try {
-    body = await req.json();
-  } catch {
+    body = await readJsonObject(req);
+    question = requireString(body.question, "question", LIMITS.QUESTION_CHARS);
+    schemaDescription = requireString(
+      body.schemaDescription,
+      "schemaDescription",
+      LIMITS.SCHEMA_CHARS
+    );
+    previousAttempt = validatePreviousAttempt(body.previousAttempt);
+    history = validateHistory(body.history);
+  } catch (err) {
+    if (err instanceof RequestValidationError) {
+      return jsonResponse({ error: err.message }, 400);
+    }
     return jsonResponse({ error: "Invalid request body." }, 400);
   }
 
-  const { question, schemaDescription, previousAttempt, history } = body;
-  if (!question?.trim() || !schemaDescription?.trim()) {
-    return jsonResponse({ error: "Missing question or schemaDescription." }, 400);
-  }
-
-  // Whitelist the provider explicitly — never let a client-supplied string
-  // pick which env var/key gets read. This is the PREFERRED provider;
-  // callWithFallback below may end up using a different one if this one
-  // fails, which is why the actual response echoes back whichever provider
-  // really answered, not necessarily this one.
   const preferredProvider: ProviderId = isProviderId(body.provider) ? body.provider : DEFAULT_PROVIDER;
 
   log("request_received", {
     preferredProvider,
     isRetry: Boolean(previousAttempt),
-    historyLength: history?.length ?? 0,
+    historyLength: history.length,
   });
 
-  let userPrompt = `Schema:\n${schemaDescription}`;
+  const promptParts: string[] = [wrapUntrusted("untrusted_schema", schemaDescription)];
 
-  if (history && history.length > 0) {
+  if (history.length > 0) {
     const recentHistory = history.slice(-MAX_HISTORY_TURNS);
     const historyText = recentHistory
       .map(
@@ -224,15 +162,22 @@ export default async function handler(req: Request): Promise<Response> {
           `Turn ${i + 1}:\nQ: ${turn.question}\nEngine: ${turn.engine}\nCode: ${turn.code}\nResult: ${turn.resultSummary}`
       )
       .join("\n\n");
-    userPrompt += `\n\nConversation history (most recent last):\n${historyText}`;
+    promptParts.push(wrapUntrusted("untrusted_history", historyText));
   }
 
-  userPrompt += `\n\nQuestion: ${question}`;
+  promptParts.push(wrapUntrusted("untrusted_question", question));
 
   if (previousAttempt?.code && previousAttempt?.error) {
     const engineLabel = previousAttempt.engine ?? "sql";
-    userPrompt += `\n\nPrevious attempt (engine: ${engineLabel}, this failed, do not repeat it):\n${previousAttempt.code}\n\nError from that attempt:\n${previousAttempt.error}\n\nWrite a corrected response.`;
+    promptParts.push(
+      wrapUntrusted(
+        "untrusted_previous_attempt",
+        `Engine: ${engineLabel}\nCode:\n${previousAttempt.code}\n\nError:\n${previousAttempt.error}\n\nWrite a corrected response.`
+      )
+    );
   }
+
+  const userPrompt = promptParts.join("\n\n");
 
   try {
     const { raw, providerUsed } = await callWithFallback(preferredProvider, SYSTEM_PROMPT, userPrompt, log);
@@ -271,20 +216,27 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     if (parsed.engine !== "sql" && parsed.engine !== "python") {
-      return jsonResponse({ error: `Model returned an unknown engine: ${parsed.engine}.` }, 502);
+      return jsonResponse({ error: "Model returned an unknown engine." }, 502);
     }
     if (typeof parsed.code !== "string" || !parsed.code.trim()) {
       return jsonResponse({ error: "Model response was missing code." }, 502);
     }
+    if (parsed.code.length > LIMITS.CODE_CHARS) {
+      return jsonResponse({ error: "Model response code was too long." }, 502);
+    }
 
     const code = parsed.engine === "sql" ? cleanSql(parsed.code) : parsed.code.trim();
+    const explanation =
+      typeof parsed.explanation === "string" ? parsed.explanation.slice(0, 500) : "";
+    // Model-generated chart config is untrusted: reject invalid shapes/types.
+    const chart = parsed.chart === undefined ? null : validateChartConfig(parsed.chart);
 
     return jsonResponse(
       {
         engine: parsed.engine,
         code,
-        explanation: parsed.explanation ?? "",
-        chart: parsed.chart ?? null,
+        explanation,
+        chart,
         provider: providerUsed,
       },
       200
@@ -298,10 +250,7 @@ export default async function handler(req: Request): Promise<Response> {
       preferredProvider,
       message: err instanceof Error ? err.message : String(err),
     });
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : "Unknown error calling the model." },
-      500
-    );
+    return jsonResponse({ error: "Something went wrong while contacting the AI service." }, 500);
   }
 }
 

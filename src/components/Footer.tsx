@@ -36,8 +36,10 @@ export function Footer({ onBackToTop }: FooterProps) {
           Back to top ↑
         </button>
       </div>
-      <p className="text-xs text-[var(--color-text-muted)]">
-        © {new Date().getFullYear()} · No data leaves your browser except the LLM call.
+      <p className="text-xs text-[var(--color-text-muted)] max-w-2xl">
+        © {new Date().getFullYear()} · Datasets stay in your browser. Questions, column metadata
+        and computed result previews are sent to the configured AI provider to generate answers.
+        Optional history is stored in Supabase only when you log in.
       </p>
     </footer>
   );

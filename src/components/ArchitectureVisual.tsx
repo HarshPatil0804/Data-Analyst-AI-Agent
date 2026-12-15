@@ -17,7 +17,7 @@ export function ArchitectureVisual() {
   return (
     <div className="clay p-6 w-full">
       <p className="text-sm font-medium text-[var(--color-text-muted)] mb-4 text-center">
-        Everything except the LLM call runs entirely in your browser
+        Parsing and computation run in your browser; only the question and metadata/previews go to the AI provider
       </p>
       <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2 md:gap-1">
         {STEPS.map((step, i) => (

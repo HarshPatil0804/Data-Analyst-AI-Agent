@@ -195,6 +195,7 @@ export function AnswerCard({
             chart={turn.chart}
             result={displayedResult ?? result}
             explanation={turn.explanation}
+            chartTypeOverride={turn.displayOverride?.chartType ?? null}
             onPinToDashboard={(pinData) => {
               console.log("Chart pinned to dashboard:", pinData);
             }}

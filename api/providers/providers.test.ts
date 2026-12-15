@@ -192,8 +192,19 @@ describe("callWithFallback", () => {
   const ORIGINAL_ENV = process.env;
   const noopLog = () => {};
 
+  const PROVIDER_ENV_KEYS = [
+    "GROQ_API_KEY",
+    "GEMINI_API_KEY",
+    "MISTRAL_API_KEY",
+    "CEREBRAS_API_KEY",
+    "COHERE_API_KEY",
+  ];
+
   beforeEach(() => {
+    // Copy the real environment, then remove every provider key so tests
+    // never inherit local credentials or make unintended live requests.
     process.env = { ...ORIGINAL_ENV };
+    for (const key of PROVIDER_ENV_KEYS) delete process.env[key];
   });
   afterEach(() => {
     process.env = ORIGINAL_ENV;

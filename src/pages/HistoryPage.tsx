@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { isAuthConfigured } from "../lib/supabase";
-import { fetchHistory, deleteHistoryEntry, type HistoryEntry } from "../lib/history";
+import { fetchHistory, deleteHistoryEntry, deleteAllHistory, type HistoryEntry } from "../lib/history";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 
@@ -46,6 +46,12 @@ export function HistoryPage() {
     await deleteHistoryEntry(id);
   }
 
+  async function handleClearAll() {
+    if (!user) return;
+    setEntries([]);
+    await deleteAllHistory(user.id);
+  }
+
   function handleNavigate(id: string) {
     if (id === "top") navigate("/");
   }
@@ -62,7 +68,22 @@ export function HistoryPage() {
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
             Every question you've asked, grouped by dataset
           </p>
+          <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+            History is stored in Supabase only while you are logged in. Delete entries below at
+            any time.
+          </p>
         </div>
+
+        {isAuthConfigured && user && entries.length > 0 && (
+          <div className="flex justify-end">
+            <button
+              onClick={handleClearAll}
+              className="text-xs text-[var(--color-text-muted)] hover:text-red-500 transition-colors"
+            >
+              Clear all history
+            </button>
+          </div>
+        )}
 
         {!isAuthConfigured && (
           <div className="clay p-6 text-center text-sm text-[var(--color-text-muted)]">

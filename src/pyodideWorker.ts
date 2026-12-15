@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { loadPyodide, type PyodideAPI } from "pyodide";
+import { PY_SETUP, LOAD_DATASET } from "./lib/pyodideSandboxScripts";
 
 // Must match the installed npm "pyodide" package version.
 const PYODIDE_VERSION = "314.0.3";
@@ -14,35 +15,24 @@ async function ensurePyodide(): Promise<PyodideAPI> {
   // Required — if this throws, `pyodide` stays null so the NEXT call
   // retries from scratch instead of being permanently stuck.
   await instance.loadPackage(["pandas"]);
+  await instance.loadPackage(["numpy"]);
 
-  // scipy added in Phase 25 so regression questions can use scipy.stats.linregress
-  // instead of the model hand-rolling coefficients inline every time. NOTE: outlier
-  // detection deliberately does NOT use scipy at all — see api/generate-query.ts's
-  // system prompt for the history here: mean/std z-score (masking) and median/MAD
-  // z-score (too conservative on small samples, see ENGINEERING_JOURNAL) were both
-  // tried and rejected in favor of plain pandas Tukey IQR fences, so scipy staying
-  // optional doesn't affect the outlier path either way.
-  // Deliberately optional: if it fails to load (network hiccup, package
-  // temporarily unavailable), Python still works for everything except
-  // scipy-specific code — code that tries to import it anyway will hit a
-  // normal Python ImportError, which the existing self-correction retry
-  // loop already knows how to feed back and recover from. Better than the
-  // entire Python engine becoming permanently unusable over one optional
-  // package, which is what happened before this fix: a scipy failure used
-  // to leave `pyodide` set but broken, with no way to retry.
+  // scipy is optional: regression/statistical questions can use it, but a
+  // failure to load must not make the whole Python engine unusable.
   try {
     await instance.loadPackage(["scipy"]);
   } catch (err) {
     console.error("scipy failed to load — Python will still work without it:", err);
   }
 
+  await instance.runPythonAsync(PY_SETUP);
   pyodide = instance;
   return pyodide;
 }
 
 interface WorkerRequest {
   id: number;
-  type: "loadCsv" | "runCode";
+  type: "loadDataset" | "runCode";
   payload: string;
 }
 
@@ -59,52 +49,21 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     const py = await ensurePyodide();
 
-    if (type === "loadCsv") {
-      py.globals.set("_csv_text", payload);
-      await py.runPythonAsync(`
-import pandas as pd
-import io as _io
-df = pd.read_csv(_io.StringIO(_csv_text))
-`);
+    if (type === "loadDataset") {
+      py.globals.set("_payload_json", payload);
+      await py.runPythonAsync(LOAD_DATASET);
       const response: WorkerResponse = { id, ok: true };
       self.postMessage(response);
       return;
     }
 
     if (type === "runCode") {
-      await py.runPythonAsync(payload);
-
-      // Capture columns directly from the pandas object itself (via
-      // .columns.tolist()), not by inspecting the resulting JSON records —
-      // a DataFrame/Series with zero matching rows still has real column
-      // names, but an empty records array on the JS side would otherwise
-      // lose them, leaving the UI with no table headers at all.
-      const jsonResult = await py.runPythonAsync(`
-import pandas as pd
-import json as _json
-
-def _serialize(_value):
-    if isinstance(_value, pd.DataFrame):
-        _df = _value.copy()
-    elif isinstance(_value, pd.Series):
-        _df = _value.reset_index()
-    else:
-        return _json.dumps({"columns": ["result"], "records": [{"result": _value}]})
-
-    # Format datetime columns as clean date-only strings (matching the SQL
-    # path's formatting) instead of pandas' default full ISO datetime
-    # ("2025-10-05T00:00:00.000") — there's no actual time-of-day in this
-    # data, and the redundant timestamp was wide enough to make Excel show
-    # "####" for the column instead of a readable date on export.
-    for _col in _df.columns:
-        if pd.api.types.is_datetime64_any_dtype(_df[_col]):
-            _df[_col] = _df[_col].dt.strftime("%Y-%m-%d")
-
-    records = _json.loads(_df.to_json(orient="records"))
-    return _json.dumps({"columns": _df.columns.tolist(), "records": records})
-
-_serialize(result)
-`);
+      // Generated code runs inside a restricted scope: custom builtins with
+      // an import allowlist and no file/network/reflection helpers, on a copy
+      // of the loaded DataFrame. This is layered defense on top of the
+      // browser/WASM sandbox and the client-side Python validator.
+      py.globals.set("_user_code", payload);
+      const jsonResult = await py.runPythonAsync("_execute_user_code(_user_code, _df)");
       const response: WorkerResponse = { id, ok: true, result: jsonResult as string };
       self.postMessage(response);
       return;

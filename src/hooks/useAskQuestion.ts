@@ -10,11 +10,12 @@ import {
 } from "../lib/datasetSummary";
 import { buildMetaAnswer } from "../lib/metaAnswer";
 import {
-  loadCsvIntoDataframe,
+  loadDatasetIntoDataframe,
   runPythonCode,
   isDataFrameLoaded,
   resetPythonState,
 } from "../lib/pyodide";
+import { summarizeResultForHistory, localResultSummary } from "../lib/schema";
 import { runQueryWithRetries, type OrchestratorStage } from "../lib/queryOrchestrator";
 import { DEFAULT_PROVIDER, isProviderId, type ProviderId } from "../lib/providers";
 import { createAnswerCache } from "../lib/answerCache";
@@ -24,12 +25,9 @@ import { useAuth } from "../contexts/AuthContext";
 export type AskStage = OrchestratorStage;
 
 // How many prior turns get sent to the model as conversation context.
-const MAX_HISTORY_TURNS = 5;
+const MAX_HISTORY_TURNS = 3;
 
-// Minimum gap enforced between two asks, client-side. This isn't about
-// making the LLM faster — it's so one person mashing the Ask button (or
-// hitting Enter repeatedly) can't burn through the shared free-tier Groq
-// quota that every visitor to the live demo draws from.
+// Minimum gap enforced between two asks, client-side.
 const COOLDOWN_MS = 3000;
 
 const PROVIDER_STORAGE_KEY = "ai-data-analyst:provider";
@@ -40,8 +38,6 @@ function loadStoredProvider(): ProviderId {
     const stored = window.localStorage.getItem(PROVIDER_STORAGE_KEY);
     return isProviderId(stored) ? stored : DEFAULT_PROVIDER;
   } catch {
-    // localStorage can throw in locked-down/private-browsing contexts —
-    // falling back to the default is safe, this is just a remembered preference.
     return DEFAULT_PROVIDER;
   }
 }
@@ -67,11 +63,15 @@ export interface ConversationTurn {
   statsSummary: string | null;
   error: string | null;
   attemptsUsed: number;
-  /** Phase 29 — a pure display tweak ("make it a bar chart") layered on top of this turn's real result. */
+  /** Phase 29 — a pure display tweak layered on top of this turn's real result. */
   displayOverride: DisplayOverride | null;
-  /** 1-2 sentence caption generated AFTER the real result exists, from the real numbers only.
-   *  null while pending/unavailable — never blocks rendering the main answer above it. */
+  /** 1-2 sentence caption generated AFTER the real result exists, from the real numbers only. */
   summary: string | null;
+}
+
+export interface AskOptions {
+  /** When false, computed result previews are not sent to the caption endpoint. */
+  allowResultSharing?: boolean;
 }
 
 function updateTurn(
@@ -82,7 +82,12 @@ function updateTurn(
   return turns.map((t) => (t.id === id ? { ...t, ...patch } : t));
 }
 
-export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
+export function useAskQuestion(
+  csvData: ParsedCsv | null,
+  file: File | null,
+  options: AskOptions = {}
+) {
+  const allowResultSharing = options.allowResultSharing ?? true;
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [provider, setProviderState] = useState<ProviderId>(loadStoredProvider);
@@ -94,18 +99,12 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
     try {
       window.localStorage.setItem(PROVIDER_STORAGE_KEY, next);
     } catch {
-      // Best-effort persistence only — not fatal if storage is unavailable.
+      // Best-effort persistence only.
     }
   }, []);
 
   const isBusy = turns.length > 0 && !["done", "error"].includes(turns[turns.length - 1].stage);
 
-  // Shared by ask() and regenerate() — the only real differences between
-  // "ask something new" and "regenerate this answer" are (1) whether a turn
-  // gets appended vs. reset in place, and (2) whether the turn being
-  // regenerated should exclude itself from its own conversation history.
-  // Everything else (building history, running the retry loop, updating
-  // state, populating the cache) is identical, so it lives here once.
   const executeTurn = useCallback(
     async (startTurn: ConversationTurn, pushNew: boolean, excludeFromHistoryId: number | null) => {
       if (!csvData || !file) return;
@@ -134,8 +133,8 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
         generateQuery: (q, s, p, h) => generateQuery(q, s, p, h, provider),
         runSql: runQuery,
         runPython: runPythonCode,
-        isDataFrameLoaded: () => isDataFrameLoaded(file),
-        loadDataFrame: () => loadCsvIntoDataframe(file),
+        isDataFrameLoaded: () => isDataFrameLoaded(csvData),
+        loadDataFrame: () => loadDatasetIntoDataframe(csvData),
         computeStatsSummary: async () => {
           const onlyColumns = findMentionedColumns(question, csvData);
           const summary = await computeDatasetSummary(csvData, runQuery, { onlyColumns });
@@ -160,11 +159,6 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
             actualProvider: merged.provider ?? provider,
           });
 
-          // Fired and forgotten deliberately: this is a cosmetic 1-2 line
-          // caption, not the answer itself. It runs AFTER the real result is
-          // already on screen (never blocks it) and updates the turn in
-          // place whenever it resolves — including never, if it fails,
-          // since generateAnswerSummary swallows its own errors to null.
           const engineForSummary = merged.engine;
           const resultText =
             engineForSummary === "insights" || engineForSummary === "meta"
@@ -173,15 +167,13 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
                 ? summarizeResultForHistory(merged.result)
                 : null;
           if (engineForSummary && resultText && !merged.error) {
-            generateAnswerSummary(question, resultText, merged.provider ?? provider).then((summary) => {
-              if (summary) setTurns((prev) => updateTurn(prev, startTurn.id, { summary }));
+            const localCaption =
+              (engineForSummary === "sql" || engineForSummary === "python") && merged.result
+                ? localResultSummary(merged.result)
+                : null;
 
-              // History save waits for the caption on purpose — one write
-              // with the final summary already attached beats two writes
-              // (one immediate, one to patch the summary in afterward).
-              // Silently does nothing if the user isn't logged in or
-              // Supabase isn't configured — same fail-soft shape as the
-              // summary call right above it.
+            const finishWithSummary = (summary: string | null) => {
+              if (summary) setTurns((prev) => updateTurn(prev, startTurn.id, { summary }));
               if (user) {
                 saveHistoryEntry({
                   userId: user.id,
@@ -193,23 +185,28 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
                   answerSummary: summary,
                 });
               }
-            });
+            };
+
+            if (localCaption) {
+              finishWithSummary(localCaption);
+            } else if (allowResultSharing) {
+              generateAnswerSummary(question, resultText, merged.provider ?? provider).then(
+                finishWithSummary
+              );
+            } else {
+              finishWithSummary(null);
+            }
           }
         }
       }
     },
-    [csvData, file, turns, provider, cache]
+    [csvData, file, turns, provider, cache, user, allowResultSharing]
   );
 
   const ask = useCallback(
     async (question: string) => {
       if (!csvData || !file || !question.trim() || isBusy) return;
 
-      // Fastest path of all: a pure display tweak on the last real answer
-      // ("make it a bar chart", "sort descending"). Never touches the LLM,
-      // the cache, or the cooldown — there's no new data being fetched,
-      // just a different way to show data that's already sitting right
-      // there, so gating it behind any of those would make no sense.
       const lastAnswerTurn = [...turns].reverse().find((t) => t.stage === "done" && t.result);
       if (lastAnswerTurn) {
         const tweak = parseChartTweak(question);
@@ -228,10 +225,6 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
         }
       }
 
-      // A cache hit touches no API and does no real work, so it deliberately
-      // bypasses the cooldown gate entirely (and never sets one) — the
-      // cooldown exists to protect the shared LLM quota, and a cache hit
-      // never touches that quota in the first place.
       const cached = cache.get(question, provider);
       if (cached) {
         const id = nextTurnId++;
@@ -250,8 +243,6 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
             narrative: cached.narrative,
             statsSummary: cached.statsSummary,
             attemptsUsed: cached.attemptsUsed,
-            // The truth of who actually answered, not necessarily who was
-            // requested — see CachedAnswer.actualProvider's doc comment.
             provider: cached.actualProvider,
           },
         ]);
@@ -262,7 +253,11 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
               ? summarizeResultForHistory(cached.result)
               : null;
         if (resultText) {
-          generateAnswerSummary(question, resultText, cached.actualProvider ?? provider).then((summary) => {
+          const localCaption =
+            (cached.engine === "sql" || cached.engine === "python") && cached.result
+              ? localResultSummary(cached.result)
+              : null;
+          const finishWithSummary = (summary: string | null) => {
             if (summary) setTurns((prev) => updateTurn(prev, id, { summary }));
             if (user) {
               saveHistoryEntry({
@@ -275,12 +270,19 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
                 answerSummary: summary,
               });
             }
-          });
+          };
+          if (localCaption) {
+            finishWithSummary(localCaption);
+          } else if (allowResultSharing) {
+            generateAnswerSummary(question, resultText, cached.actualProvider ?? provider).then(
+              finishWithSummary
+            );
+          }
         }
         return;
       }
 
-      if (Date.now() < cooldownUntil) return; // still cooling down — ignore silently
+      if (Date.now() < cooldownUntil) return; // still cooling down
       setCooldownUntil(Date.now() + COOLDOWN_MS);
 
       const id = nextTurnId++;
@@ -304,14 +306,9 @@ export function useAskQuestion(csvData: ParsedCsv | null, file: File | null) {
 
       await executeTurn(newTurn, true, null);
     },
-    [csvData, file, isBusy, turns, cooldownUntil, provider, cache, executeTurn]
+    [csvData, file, isBusy, turns, cooldownUntil, provider, cache, executeTurn, user, allowResultSharing]
   );
 
-  // Regenerate: replaces the existing card's contents in place with a fresh
-  // attempt, rather than appending a new answer below it — deliberately
-  // does NOT touch the cache lookup (always makes a real call) and DOES
-  // respect the cooldown (it's a genuine fresh LLM call, unlike a chart
-  // tweak or a cache hit, so it needs the same shared-quota protection).
   const regenerate = useCallback(
     async (turnId: number) => {
       if (!csvData || !file || isBusy) return;

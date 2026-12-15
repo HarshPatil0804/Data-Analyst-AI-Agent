@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </h1>
             <p className="text-sm text-[var(--color-text-muted)]">
               This page hit an unexpected error. Nothing you uploaded ever
-              leaves your browser, so it's safe to reload and start again.
+              is uploaded to a server, so it's safe to reload and start again.
             </p>
             <button
               onClick={this.handleReload}

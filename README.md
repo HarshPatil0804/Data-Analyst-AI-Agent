@@ -2,14 +2,13 @@
 
 [![CI](https://github.com/HarshPatil0804/Data-Analyst-AI-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/HarshPatil0804/Data-Analyst-AI-Agent/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Deploy%20on%20Vercel-blue?style=flat&logo=vercel)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FHarshPatil0804%2FData-Analyst-AI-Agent)
-![tests](https://img.shields.io/badge/tests-208%20passing-brightgreen)
 ![zero server cost](https://img.shields.io/badge/server%20cost-%240-blue)
 
 > 🚀 **Live Demo**: [https://data-analyst-ai-agent-nu.vercel.app](https://data-analyst-ai-agent-nu.vercel.app)
 
 Upload a CSV, Excel (.xlsx), or JSON file, ask questions about it in plain English, and get a real, verified, executed answer back — not a guess.
 
-**Data privacy, in one line:** your data never leaves your browser — DuckDB and Python both run client-side; the only thing sent to a server is the plain-text question itself, forwarded to whichever model provider generates query code (Groq, Gemini, Mistral, Cerebras, or Cohere), never your raw dataset.
+**Data privacy, in one line:** parsing and computation happen in your browser — your dataset is not uploaded and never sent to the AI provider. To generate answers, your question, column names/types (schema metadata), and a compact preview of computed result rows are sent to the configured external LLM provider (Groq, Gemini, Mistral, Cerebras, or Cohere). Conversation history is stored in Supabase only if you log in, and you can delete it at any time. Before asking your first question, the app shows a consent notice and lets you disable sending computed result previews for captions.
 
 ## The Problem This Solves
 
@@ -57,33 +56,31 @@ Everything except the LLM call runs **entirely in the browser** — DuckDB-WASM 
 
 ## Screenshots
 
-| | |
-|---|---|
-| ![Homepage](docs/screenshots/01-homepage.png) Homepage | ![SQL-answered question](docs/screenshots/02-sql-answer-chart.png) SQL answer, chart + code shown |
+Screenshot assets are not currently checked in; see `docs/screenshots/README.md`. Run the app locally to view the UI.
 
 ## Key Technical Decisions
 
 | Choice | Rationale |
 |---|---|
-| **DuckDB-WASM over backend DB** | Zero server costs, zero security surface on the server, instant analytics directly inside browser memory. |
+| **DuckDB-WASM over backend DB** | Zero server costs, instant analytics directly inside browser memory; the dataset is never uploaded. |
 | **Pyodide in a Web Worker** | Warmed up in the background so heavy statistical libraries (NumPy, pandas) load without freezing the UI thread. |
 | **5-Provider Failover Chain** | Supports Groq, Gemini, Mistral, Cerebras, and Cohere. If one provider hits a rate limit, requests automatically cascade to the next available provider. |
 | **Validation Layer** | Prevents prompt failures, schema hallucinations, and non-SELECT statements before code reaches the execution engines. |
 | **Self-Correction Retry Loop** | Feeds runtime or validation errors directly back into the LLM context to automatically fix syntax and logic errors. |
-| **Comprehensive Test Suite** | 200+ unit and integration tests covering parsing, safety validation, chart heuristics, failover logic, and retry cycles. |
+| **Comprehensive Test Suite** | 290+ unit and integration tests covering parsing, normalization, safety validation, chart validation, failover logic, retry cycles, and API request validation. |
 
 ## Feature Overview
 
 - **Multi-Format Ingestion**: Upload CSV, Excel (`.xlsx`, `.xls`), and JSON files, or use the pre-packaged 1,440-row demo dataset.
 - **Smart Routing**: Routes plain-English questions to DuckDB SQL, Python/pandas, statistical narrative insights, or instant meta-analysis.
-- **Interactive Visualizations**: Automatic selection of pie, bar, line, and KPI metrics powered by ECharts and Recharts, with full table views always available.
+- **Interactive Visualizations**: Automatic selection of pie, bar, line, scatter, and KPI metrics powered by ECharts, with full table views always available.
 - **Natural Language Chart Adjustments**: Prompt adjustments like *"change to bar chart"* or *"sort descending"* update visualizations immediately client-side.
 - **Multi-Turn Memory**: Follow up seamlessly on previous queries (e.g., *"now group that by country"*).
 - **Session Cache**: Immediate responses for repeated or sample questions without unnecessary API consumption.
 - **Dev Mode & Code Inspection**: Inspect and copy the exact generated SQL or Python code behind every answer.
-- **Export Capabilities**: Export rendered charts as PNG images or generate comprehensive Markdown conversation summaries.
+- **Export Capabilities**: Export rendered charts as PNG images (from the active ECharts canvas), download result tables as CSV, or generate comprehensive Markdown conversation summaries.
 - **Optional Google Authentication & History**: Persist conversations securely with Supabase OAuth and Row-Level Security (RLS).
-- **API Rate Limiting**: Built-in edge protection with Upstash Redis.
+- **API Rate Limiting**: Upstash Redis when configured, with an in-memory per-instance fallback in production.
 
 ## Getting Started
 
@@ -116,16 +113,19 @@ Everything except the LLM call runs **entirely in the browser** — DuckDB-WASM 
    ```bash
    vercel dev
    ```
-   *(Or run `npm run dev` to preview the frontend only).*
+   *(Or run `npm run dev` to preview the frontend only; plain Vite also serves the API routes in local development via the built-in middleware).*
 
 ## Running Tests
 
 ```bash
-npm test          # Run test suite once
-npm run test:watch # Run in watch mode
+npm test            # Run test suite once
+npm run test:watch  # Run in watch mode
+npm run typecheck   # TypeScript check for frontend and API routes
+npm run lint        # Lint
+npm run build       # Production build
 ```
 
-Runs comprehensive tests covering file parsers, SQL/Python validators, chart detectors, failover chains, and execution retries.
+Runs comprehensive tests covering file parsers, normalization, SQL/Python validators, chart validation, failover chains, API request validation, and execution retries. CI runs tests, typecheck, lint, build, and `npm audit --omit=dev` without real provider keys.
 
 ## Deployment
 

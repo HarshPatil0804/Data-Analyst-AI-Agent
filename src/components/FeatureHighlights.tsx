@@ -24,7 +24,7 @@ const HIGHLIGHTS: Highlight[] = [
   {
     title: "$0 to run",
     description:
-      "DuckDB and Python execute entirely in your browser. No backend, no server cost, no server risk.",
+      "DuckDB and Python execute entirely in your browser. Questions, column metadata and computed result previews go to the AI provider; your dataset itself is not uploaded.",
   },
 ];
 

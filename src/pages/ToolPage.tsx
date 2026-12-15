@@ -26,7 +26,21 @@ export function ToolPage() {
   const [isSampleData, setIsSampleData] = useState(false);
   const csv = useCsvData();
   const duckDb = useDuckDb();
-  const ask = useAskQuestion(csv.data, uploadedFile);
+  const [aiConsent, setAiConsent] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("ai-data-analyst:ai-consent") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [allowResultSharing, setAllowResultSharing] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("ai-data-analyst:result-sharing") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const ask = useAskQuestion(csv.data, uploadedFile, { allowResultSharing });
   const devMode = useDevMode();
   const welcome = useWelcomeSummary(csv.data, duckDb.isTableReady);
 
@@ -40,16 +54,35 @@ export function ToolPage() {
     navigate(`/#${id}`);
   }
 
-  function loadFile(file: File, isSample: boolean) {
+  async function loadFile(file: File, isSample: boolean) {
     setUploadedFile(file);
     setIsSampleData(isSample);
-    csv.loadFile(file);
-    duckDb.loadTable(file);
     ask.reset();
-    // Phase 25: start downloading Pyodide + loading this file into pandas
-    // now, in the background, instead of waiting for the first question
-    // that actually routes to Python. Fire-and-forget by design.
-    warmUpPyodide(file);
+    const parsed = await csv.loadFile(file);
+    if (!parsed) return;
+    // Load the already-parsed normalized dataset into both engines — no
+    // format is ever re-read as raw CSV text.
+    duckDb.loadTable(parsed);
+    // Start warming Pyodide in the background after upload.
+    warmUpPyodide(parsed);
+  }
+
+  function acceptAiConsent() {
+    setAiConsent(true);
+    try {
+      window.localStorage.setItem("ai-data-analyst:ai-consent", "1");
+    } catch {
+      // Best-effort only.
+    }
+  }
+
+  function toggleResultSharing(next: boolean) {
+    setAllowResultSharing(next);
+    try {
+      window.localStorage.setItem("ai-data-analyst:result-sharing", next ? "1" : "0");
+    } catch {
+      // Best-effort only.
+    }
   }
 
   function handleFileSelected(file: File) {
@@ -130,15 +163,44 @@ export function ToolPage() {
           </>
         )}
 
-        {csv.data && (
-          <div className="flex items-center justify-end gap-2">
+        {csv.data && !aiConsent && (
+          <div className="clay p-5 text-sm text-[var(--color-text)] flex flex-col gap-3">
+            <p className="font-semibold">Before you ask a question</p>
+            <p className="text-[var(--color-text-muted)] leading-relaxed">
+              Your dataset is parsed and computed only in this browser. To generate answers,
+              your question, column names and types, and a compact preview of computed results
+              are sent to the configured external AI provider (Groq, Gemini, Mistral, Cerebras,
+              or Cohere). If you log in, your questions, generated code and result summaries are
+              saved to Supabase history, and you can delete them at any time.
+            </p>
+            <div className="flex justify-end">
+              <button
+                onClick={acceptAiConsent}
+                className="px-4 py-2 text-sm font-semibold rounded-xl bg-[var(--color-accent)] text-white"
+              >
+                I understand, continue
+              </button>
+            </div>
+          </div>
+        )}
+
+        {csv.data && aiConsent && (
+          <div className="flex items-center justify-end gap-2 flex-wrap">
+            <label className="text-xs text-[var(--color-text-muted)] flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowResultSharing}
+                onChange={(e) => toggleResultSharing(e.target.checked)}
+              />
+              Send computed result previews for AI captions
+            </label>
             <DevModeToggle devMode={devMode.devMode} onChange={devMode.setDevMode} />
             <span className="text-xs text-[var(--color-text-muted)]">Model:</span>
             <ProviderSelector value={ask.provider} onChange={ask.setProvider} disabled={isBusy} />
           </div>
         )}
 
-        {csv.data && (
+        {csv.data && aiConsent && (
           <AskBar onAsk={ask.ask} isBusy={isBusy} cooldownUntil={ask.cooldownUntil} />
         )}
 
@@ -147,7 +209,7 @@ export function ToolPage() {
             (before anything's been asked) and FollowUpChips (after the
             latest answer) occupy the exact same slot, one replacing the
             other as the conversation progresses. */}
-        {csv.data && isSampleData && ask.turns.length === 0 && (
+        {csv.data && aiConsent && isSampleData && ask.turns.length === 0 && (
           <SampleQuestions onAsk={ask.ask} isBusy={isBusy} cooldownUntil={ask.cooldownUntil} />
         )}
         {csv.data && ask.turns.length > 0 && (
