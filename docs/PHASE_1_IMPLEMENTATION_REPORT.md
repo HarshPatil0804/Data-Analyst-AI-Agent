@@ -1,6 +1,6 @@
 # Phase 1 implementation report
 
-**Milestone C — PASS for the tested chart scope. Phase 1 — FAIL for release until D, E and final integration are complete.**
+**Milestone C — PASS. Milestone D — CONDITIONAL PASS. Phase 1 — FAIL for release pending Milestone E, final integration and the remaining release conditions.**
 
 Branch feature/phase-1-multilingual-voice-bi. Milestone A c14aa69 provides language preferences and localized resources for English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali, Kannada, Malayalam, Punjabi, Spanish and French. Milestone B and verified starting HEAD 2ce493900f0ca369bc08c02fe11849a092e33781 adds consent-gated recognition and locale-aware playback. Browser support and installed voices vary. No real audio verification this run.
 
@@ -87,6 +87,20 @@ Additional split shared chart chunks in kB (gzip) were sliderMove 0.67 (0.40), w
 - src/lib/{advancedCharts.test,chartFixtures.testdata,chartLanguages.test,chartStats.test}.ts
 - eval/chart-browser/{demo.jsx,index.html,run.mjs} and docs/PHASE_1_IMPLEMENTATION_REPORT.md
 
-### Remaining Phase 1 work
+## Milestone D verification, 15 December 2026
 
-Milestones D and E have not started. The next scoped task is to evaluate geographic source licensing and boundary compliance before distributing assets. Dashboard pinning remains hidden. Final integration, broader performance and privacy checks and README updates remain open. Carry forward Phase 0 conditions for Supabase isolation and history clear-all, approved live provider tests, distributed Upstash rate limiting, project license and sample redistribution rights.
+Implementation commit `23bc186fcf7f05b6ad70ad1c33484688f7165844` follows the Milestone C report at `7510bd0`. The registry now offers 28 previous canvases and four geographic views, plus KPI and table. The new views are choropleth, geographic bubble, heatmap and directional flow. Each supports local field selection, zoom and pan, reset, PNG and CSV. Local GeoJSON imports are validated and never uploaded by the viewer.
+
+**CONDITIONAL PASS.** Chrome verified all four maps and the earlier chart suite. Tests increased from 388 to 417 across 38 files. TypeScript and build passed, lint returned no errors and 11 existing warnings, and both audits found zero vulnerabilities. Initial JS is 459.91 kB (148.41 gzip). GeoView is a separate 73.97 kB chunk (26.19 gzip) with on-demand assets and shared modules. There are no new mandatory operating costs.
+
+The [geographic source audit](GEOGRAPHIC_DATA_SOURCES.md) documents the public-domain Natural Earth derivatives and their limitations. The country layer has 169 features and omits India and seven adjoining countries. Physical coastlines are available for actual coordinates. Built-in Indian administrative geometry and drill-down remain blocked. See the [Milestone D verification report](MILESTONE_D_VERIFICATION.md) for test scope, performance, import limits, privacy and coverage.
+
+### Files added or updated in D
+
+- api/generate-query.ts, src/components/{ChartViewer,GeoView}.tsx, src/lib/{chartConfig,chartRegistry,chartTweaks,geo.test,geoAnalysis,geoData,geoFields,geoRenderer}.ts
+- src/lib/{geoLand,geoWorld}.json and src/i18n/locales/{bn,en,es,fr,gu,hi,kn,ml,mr,pa,ta,te}.json
+- eval/chart-browser/{demo.jsx,geo.mjs,run.mjs} and docs/{GEOGRAPHIC_DATA_SOURCES,MILESTONE_D_VERIFICATION,PHASE_1_IMPLEMENTATION_REPORT}.md
+
+## Remaining Phase 1 work
+
+Milestone E has not started. Dashboard pinning remains hidden. The next implementation task is a dataset-scoped dashboard workspace with typed selection handling and accurate recomputation. Final integration, broader privacy checks and README updates remain open. Carry forward Phase 0 conditions for Supabase isolation and history clear-all, approved live provider tests, distributed Upstash rate limiting, project license and sample redistribution rights.
