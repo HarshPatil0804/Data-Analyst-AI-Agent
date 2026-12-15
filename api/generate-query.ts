@@ -75,6 +75,8 @@ Chart Selection Rules:
 - gauge needs one value with real min and max. funnel needs stages in order. waterfall uses signed changes with optional kind change/subtotal/total. pareto requires nonnegative contributions.
 - tree needs id and parent. treemap and sunburst need leaf value too. network needs source and target. sankey also needs positive weight. parallel needs multiple dimensions.
 - calendar sums value by ISO date within one year. candlestick needs date, open, close, low, high. themeRiver needs complete date, category, value combinations.
+- choropleth: group by a real country name/code or state with an explicit requested metric (xAxis region, yAxis measure). Built-in coverage excludes India and nearby countries. State maps need local user boundaries. Never generate geometry.
+- geoBubble and geoHeatmap require real latitude and longitude columns. geoFlow requires source_latitude, source_longitude, destination_latitude, destination_longitude. Use only coordinates already provided. Never guess locations, contact geocoders, or invent weights. Display-only map requests reuse existing results.
 - "none": multi-column raw list/unaggregated table where no 2D chart fits.
 
 The "code" value must be valid inside a JSON string: escape every newline as \\n and every double quote

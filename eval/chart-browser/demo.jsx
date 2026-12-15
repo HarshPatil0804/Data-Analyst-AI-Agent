@@ -18,10 +18,14 @@ export function Toggle() {
   );
 }
 window.types = Object.keys(allCharts);
-window.draw = (type, n = 0) => {
-  const result = n
-    ? { columns: ["x", "y"], rows: Array.from({ length: n }, (_, x) => ({ x, y: Math.sin(x) })) }
-    : fixture(type);
+window.chart = async () =>
+  (await import("echarts/core")).getInstanceByDom(document.querySelector("[data-geo-canvas]"));
+window.draw = (type, n = 0, custom) => {
+  const result =
+    custom ??
+    (n
+      ? { columns: ["x", "y"], rows: Array.from({ length: n }, (_, x) => ({ x, y: Math.sin(x) })) }
+      : fixture(type));
   root.render(
     <ThemeProvider>
       <LanguageProvider>

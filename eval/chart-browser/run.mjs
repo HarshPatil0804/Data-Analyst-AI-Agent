@@ -29,9 +29,14 @@ try {
     if (url.hostname === "cdn.jsdelivr.net" && r.request().method() === "GET") return r.continue();
     return r.abort();
   });
+  page.setDefaultTimeout(10000);
   await page.goto("http://127.0.0.1:5197/eval/chart-browser/");
   await page.waitForFunction(() => window.types);
-  if (process.argv.includes("engines")) {
+  if (process.argv.includes("geo")) {
+    const { verifyGeo } = await import("./geo.mjs");
+    await verifyGeo(page);
+    assert.equal(external.size, 0);
+  } else if (process.argv.includes("engines")) {
     const results = await Promise.race([
       page.evaluate(() => window.engines()),
       new Promise((res) => {
@@ -81,19 +86,16 @@ try {
       else assert.match(data.toString(), /2024-01-01/);
     }
     await draw("bar");
-    const selector = page.getByRole("combobox", {name: "Chart type"});
+    const selector = page.getByRole("combobox", { name: "Chart type" });
     for (const type of ["line", "bar", "area", "pie", "table", "kpi", "histogram"]) {
       await selector.selectOption(type);
     }
-    await page.locator('[aria-busy="false"] canvas').waitFor({timeout:5000});
+    await page.locator('[aria-busy="false"] canvas').waitFor({ timeout: 5000 });
     assert.equal(await page.locator("canvas").count(), 1);
     assert.equal(await selector.inputValue(), "histogram");
     await page.locator("#voice button").first().click();
     assert.equal(await page.getByText("Voice input consent").count(), 1);
-    await page
-      .getByText("Cancel", { exact: true })
-      .first()
-      .click({ timeout: 2000 });
+    await page.getByText("Cancel", { exact: true }).first().click({ timeout: 2000 });
     await page.locator("select").first().selectOption("hi");
     await page.waitForTimeout(300);
     assert.equal(await page.locator("option[value=bar]").innerText(), "बार");
@@ -131,12 +133,12 @@ try {
       assert.equal(typeof elapsed, "number");
       times.push(elapsed);
     }
-    times.sort((a,b)=>a-b);
+    times.sort((a, b) => a - b);
     assert.equal(await page.locator("canvas").count(), 1);
     assert.equal(external.size, 0);
     console.log(
       "1000 rows",
-      (times[14]+times[15])/2,
+      (times[14] + times[15]) / 2,
       before,
       await heap(),
       await page.locator("canvas").count()

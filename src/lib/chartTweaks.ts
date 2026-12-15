@@ -164,13 +164,20 @@ export function parseChartTweak(question: string, language?: LanguageCode): Char
     return null;
   if (
     /^show me\b/.test(q) &&
-    !/^show me (?:this |that |it )?(?:as )?(?:a |an |the )?(?:[\w-]+ ){0,2}(?:chart|graph|plot|histogram|table|heatmap|kpi|diagram)[.!?]?$/.test(
+    !/^show me (?:this |that |it )?(?:as )?(?:a |an |the )?(?:[\w-]+ ){0,2}(?:chart|graph|plot|histogram|table|heatmap|kpi|diagram|map)[.!?]?$/.test(
       q
     )
   )
     return null;
   const tweak: ChartTweak = {};
 
+  if (/^(?:show|display|convert|switch|make)\b/.test(q)) {
+    if (/\b(bubble map|geographic bubbles?)\b/.test(q)) return { chartType: "geoBubble" };
+    if (/\b(geographic density|geographic heatmap|density map)\b/.test(q)) return { chartType: "geoHeatmap" };
+    if (/\b(flow map|movement between locations)\b/.test(q)) return { chartType: "geoFlow" };
+    if (/\b(world map|choropleth|country map)\b/.test(q)) return { chartType: "choropleth" };
+  }
+  if (/नक्शे पर दिखाओ|नकाशावर दाखवा/.test(q)) return { chartType: "choropleth" };
   if (CHART_TWEAK_FRAMING_RE.test(q)) {
     const name = chartName(q, language);
     if (name) tweak.chartType = name;

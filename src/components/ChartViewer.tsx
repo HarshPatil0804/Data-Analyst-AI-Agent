@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { isGeo } from "../lib/geoFields";
 import type { ECharts } from "echarts/core";
 import { useTranslation } from "react-i18next";
-import { allCharts as registry, optionsFor, recommend } from "../lib/chartRegistry";
+import { selectableCharts as registry, optionsFor, recommend } from "../lib/chartRegistry";
 import { advanced } from "../lib/advancedCharts";
 import { numberOf } from "../lib/chartStats";
 import type { ChartConfig } from "../lib/llm";
@@ -23,6 +24,36 @@ interface ChartViewerProps {
   onPinToDashboard?: (pinData: { chart: ChartConfig; result: QueryResult }) => void;
 }
 
+type GeoModule = typeof import("./GeoView");
+function GeographicChart(props: ComponentProps<GeoModule["default"]>) {
+  const { t } = useTranslation();
+  const [module, setModule] = useState<GeoModule | null>();
+  const [identity, setIdentity] = useState({ result: props.result, id: 0 });
+  if (identity.result !== props.result) setIdentity({ result: props.result, id: identity.id + 1 });
+  useEffect(() => {
+    let alive = true;
+    registry[props.type]
+      .load()
+      .then((value) => {
+        if (alive) setModule(value);
+      })
+      .catch(() => {
+        if (alive) setModule(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [props.type]);
+  if (module === null)
+    return (
+      <button role="alert" onClick={props.fallback}>
+        {t("viz.failed")}
+      </button>
+    );
+  if (!module) return <p role="status">{t("viz.loading")}</p>;
+  const View = module.default;
+  return <View key={identity.id} {...props} />;
+}
 const PALETTE_LIGHT = ["#5b5fc7", "#6fae8c", "#e0a458", "#a374b5", "#d97d75", "#5aa9c9"];
 const PALETTE_DARK = ["#9296f0", "#8ec6a8", "#e8bc7e", "#c199d1", "#e6a099", "#7cc3dd"];
 
@@ -107,7 +138,7 @@ export function ChartViewer({
     ? result.rows.filter((r) => Number.isFinite(numberOf(r[measureKey]))).length
     : 0;
   const echartsOption = useMemo(() => {
-    if (activeType === "table" || activeType === "kpi") return null;
+    if (isGeo(activeType) || activeType === "table" || activeType === "kpi") return null;
     const spec = optionsFor(activeType, result, xAxisKey, measureKey, i18n.language);
     if (!spec) return null;
     const numbers = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 12 });
@@ -196,7 +227,7 @@ export function ChartViewer({
   const failed = status?.option === echartsOption && status?.failed;
   useLayoutEffect(() => {
     const el = containerRef.current;
-    if (!el || !echartsOption || activeType === "table" || activeType === "kpi") return;
+    if (!el || !echartsOption || isGeo(activeType) || activeType === "table" || activeType === "kpi") return;
     let cancelled = false;
     let instance: ECharts | undefined;
     let observer: ResizeObserver | undefined;
@@ -281,21 +312,26 @@ export function ChartViewer({
             className="max-w-full rounded-xl p-2 text-sm bg-[var(--color-surface-muted)] text-[var(--color-text)]"
             onChange={(e) => setActiveType(e.target.value as DisplayChartType)}
           >
-            {["comparison", "statistics", "business", "hierarchy", "relationships", "time", "data"].map(
-              (group) => (
-                <optgroup key={group} label={t("viz." + group)}>
-                  {chartTypes
-                    .filter(
-                      (ct) => (ct === "table" || ct === "kpi" ? "data" : registry[ct].category) === group
-                    )
-                    .map((ct) => (
-                      <option key={ct} value={ct}>
-                        {t("chart." + ct)}
-                      </option>
-                    ))}
-                </optgroup>
-              )
-            )}
+            {[
+              "comparison",
+              "statistics",
+              "business",
+              "hierarchy",
+              "relationships",
+              "time",
+              "geography",
+              "data",
+            ].map((group) => (
+              <optgroup key={group} label={t("viz." + group)}>
+                {chartTypes
+                  .filter((ct) => (ct === "table" || ct === "kpi" ? "data" : registry[ct].category) === group)
+                  .map((ct) => (
+                    <option key={ct} value={ct}>
+                      {t("chart." + ct)}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
           </select>
 
           {echartsOption && activeType !== "table" && activeType !== "kpi" && (
@@ -348,7 +384,16 @@ export function ChartViewer({
           {t("viz.scope")} · {t("viz.requires")} — {registry[activeType as keyof typeof advanced].fields}
         </p>
       )}
-      {activeType === "kpi" ? (
+      {isGeo(activeType) ? (
+        <GeographicChart
+          hint={safeChart?.type === activeType ? safeChart : undefined}
+          key={activeType}
+          result={result}
+          type={activeType}
+          dark={isDark}
+          fallback={() => setActiveType("table")}
+        />
+      ) : activeType === "kpi" ? (
         // Distinct keys stop React from reusing the ECharts container DOM
         // node for these branches. Reuse let ECharts' dispose() clear the
         // KPI card's children, leaving an empty card.

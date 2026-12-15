@@ -1,3 +1,4 @@
+import { geoTypes } from "./geoFields";
 import type { ChartConfig } from "./llm";
 
 export const ALLOWED_CHART_TYPES = [
@@ -29,8 +30,9 @@ export const ALLOWED_CHART_TYPES = [
   "calendar",
   "candlestick",
   "themeRiver",
+  ...geoTypes,
   "kpi",
-  "none"
+  "none",
 ] as const;
 
 const MAX_TITLE_LENGTH = 200;
@@ -41,10 +43,7 @@ const MAX_AXIS_NAME_LENGTH = 200;
  * untrusted: reject unknown chart types, non-string or oversized fields, and
  * axis references that do not exist in the actual result columns.
  */
-export function validateChartConfig(
-  input: unknown,
-  columns?: string[]
-): ChartConfig | null {
+export function validateChartConfig(input: unknown, columns?: string[]): ChartConfig | null {
   if (input === null || input === undefined) return null;
   if (typeof input !== "object" || Array.isArray(input)) return null;
 

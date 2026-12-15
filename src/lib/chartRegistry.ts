@@ -1,3 +1,4 @@
+import { recommendGeo, type GeoRole, type GeoType } from "./geoFields";
 import { advanced, buildAdvanced, type Advanced } from "./advancedCharts";
 import { numberOf as numeric } from "./chartStats";
 import { chooseChartType } from "./chartSelection";
@@ -30,11 +31,30 @@ export const registry = {
   donut: definition("pie"),
   combination: definition("bar", "pair"),
   scatter: definition("scatter", "coordinates"),
-} satisfies Record<Exclude<ChartTypeOverride, "table" | "kpi" | Advanced>, ReturnType<typeof definition>>;
+} satisfies Record<
+  Exclude<ChartTypeOverride, "table" | "kpi" | Advanced | GeoType>,
+  ReturnType<typeof definition>
+>;
 
 export type CanvasType = keyof typeof registry;
 
 export const allCharts = { ...registry, ...advanced };
+const mapDefinition = (fields: GeoRole[]) =>
+  ({
+    category: "geography",
+    fields,
+    load: () => import("../components/GeoView"),
+    fallback: "table",
+    exports: ["png", "csv"],
+    interactions: ["select", "roam", "reset"],
+  }) as const;
+export const selectableCharts = {
+  ...allCharts,
+  choropleth: mapDefinition(["region", "measure"]),
+  geoBubble: mapDefinition(["lat", "lon"]),
+  geoHeatmap: mapDefinition(["lat", "lon"]),
+  geoFlow: mapDefinition(["fromLat", "fromLon", "toLat", "toLon"]),
+};
 export type ChartId = keyof typeof allCharts;
 
 export function optionsFor(type: ChartId, result: QueryResult, x: string, y: string, locale?: string) {
@@ -47,6 +67,8 @@ export function recommend(result: QueryResult): ChartTypeOverride {
   const { columns, rows } = result;
   if (!rows.length || !columns.length || columns.length > 100) return "table";
   if (columns.length === 1 && rows.length === 1) return "kpi";
+  const geographic = recommendGeo(result);
+  if (geographic) return geographic;
   const has = (key: string) => columns.some((k) => k.toLowerCase() === key);
   const nums = columns.filter((k) => rows.every((r) => Number.isFinite(numeric(r[k]))));
   const x = columns.find((c) => !nums.includes(c)) ?? columns[0];
