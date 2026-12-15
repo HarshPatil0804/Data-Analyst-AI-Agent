@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 interface FollowUpChipsProps {
   suggestions: string[];
@@ -8,6 +9,7 @@ interface FollowUpChipsProps {
 }
 
 export function FollowUpChips({ suggestions, onAsk, isBusy, cooldownUntil = 0 }: FollowUpChipsProps) {
+  const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function FollowUpChips({ suggestions, onAsk, isBusy, cooldownUntil = 0 }:
 
   return (
     <div className="flex flex-wrap gap-2 mt-4">
-      <span className="text-xs text-[var(--color-text-muted)] w-full">Maybe ask next:</span>
+      <span className="text-xs text-[var(--color-text-muted)] w-full">{t("followUp.label", { defaultValue: "Maybe ask next:" })}</span>
       {suggestions.map((q) => (
         <button
           key={q}

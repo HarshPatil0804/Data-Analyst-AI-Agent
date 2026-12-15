@@ -8,6 +8,8 @@ import {
   requireString,
   validateHistory,
   validatePreviousAttempt,
+  validateResponseLanguage,
+  languageInstruction,
   wrapUntrusted,
   UNTRUSTED_DATA_INSTRUCTION,
 } from "./_lib/validation";
@@ -127,6 +129,7 @@ export default async function handler(req: Request): Promise<Response> {
   let schemaDescription: string;
   let previousAttempt: ReturnType<typeof validatePreviousAttempt>;
   let history: ReturnType<typeof validateHistory>;
+  let responseLanguage: ReturnType<typeof validateResponseLanguage>;
   try {
     body = await readJsonObject(req);
     question = requireString(body.question, "question", LIMITS.QUESTION_CHARS);
@@ -137,6 +140,7 @@ export default async function handler(req: Request): Promise<Response> {
     );
     previousAttempt = validatePreviousAttempt(body.previousAttempt);
     history = validateHistory(body.history);
+    responseLanguage = validateResponseLanguage(body.responseLanguage);
   } catch (err) {
     if (err instanceof RequestValidationError) {
       return jsonResponse({ error: err.message }, 400);
@@ -180,7 +184,12 @@ export default async function handler(req: Request): Promise<Response> {
   const userPrompt = promptParts.join("\n\n");
 
   try {
-    const { raw, providerUsed } = await callWithFallback(preferredProvider, SYSTEM_PROMPT, userPrompt, log);
+    const { raw, providerUsed } = await callWithFallback(
+      preferredProvider,
+      SYSTEM_PROMPT + languageInstruction(responseLanguage),
+      userPrompt,
+      log
+    );
 
     const parsed = parseModelJson<ParsedModelResponse>(raw);
     if (!parsed) {

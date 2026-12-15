@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { AskStage, ConversationTurn } from "../hooks/useAskQuestion";
 import type { Engine } from "../lib/llm";
 import { PROVIDER_OPTIONS, type ProviderId } from "../lib/providers";
@@ -48,6 +49,7 @@ export function AnswerCard({
   selectedProvider,
   onRegenerate,
 }: AnswerCardProps) {
+  const { t } = useTranslation();
   const { stage, question, sql, engine, provider, result, narrative, statsSummary, error, attemptsUsed, summary } = turn;
   const [copied, setCopied] = useState(false);
 
@@ -106,7 +108,7 @@ export function AnswerCard({
       <div className="clay p-6 flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm text-[var(--color-text-muted)]">You asked</p>
+            <p className="text-sm text-[var(--color-text-muted)]">{t("answer.youAsked")}</p>
             <div className="flex items-center gap-2 mb-4 flex-wrap">
               <p className="font-medium text-[var(--color-text)]">{question}</p>
               {engine && (
@@ -124,14 +126,14 @@ export function AnswerCard({
               {usedFallback && (
                 <span
                   className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                  title="Your selected provider was busy, so this answer came from a different one automatically"
+                  title={t("answer.autoSwitchedTitle", { defaultValue: "Your selected provider was busy, so this answer came from a different one automatically" })}
                 >
-                  auto-switched
+                  {t("answer.autoSwitched")}
                 </span>
               )}
               {stage === "done" && attemptsUsed > 1 && (
                 <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300">
-                  Self-corrected after {attemptsUsed} attempts
+                  {t("answer.selfCorrected", { count: attemptsUsed })}
                 </span>
               )}
             </div>
@@ -141,11 +143,11 @@ export function AnswerCard({
             <button
               onClick={() => onRegenerate(turn.id)}
               disabled={disableActions}
-              title="Ask this again, replacing this answer with a fresh attempt"
-              aria-label="Regenerate this answer"
+              title={t("answer.regenerateTitle", { defaultValue: "Ask this again, replacing this answer with a fresh attempt" })}
+              aria-label={t("answer.regenerate")}
               className="flex-shrink-0 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] disabled:opacity-40 disabled:pointer-events-none"
             >
-              ↻ Regenerate
+              ↻ {t("answer.regenerate")}
             </button>
           )}
         </div>
@@ -163,7 +165,7 @@ export function AnswerCard({
                 style={{ animationDelay: "0.3s" }}
               />
             </span>
-            {STAGE_LABELS[stage]}
+            {t(`stage.${stage}`, { defaultValue: STAGE_LABELS[stage] })}
           </div>
         )}
 
@@ -179,7 +181,7 @@ export function AnswerCard({
             {statsSummary && (
               <details className="mt-3 group">
                 <summary className="text-xs text-[var(--color-text-muted)] cursor-pointer hover:text-[var(--color-text)] select-none">
-                  Show the real numbers behind this
+                  {t("answer.showNumbers")}
                 </summary>
                 <pre className="mt-2 clay-inset p-3 text-xs text-[var(--color-text-muted)] whitespace-pre-wrap font-mono">
                   {statsSummary}
@@ -206,7 +208,7 @@ export function AnswerCard({
         {sql && (
           <details className="mb-4 group" open={devMode}>
             <summary className="text-xs font-semibold text-[var(--color-text-muted)] cursor-pointer hover:text-[var(--color-accent)] select-none flex items-center gap-1.5 py-1">
-              <span>⚡ View Generated {engine === "python" ? "Python Code" : "SQL Query"}</span>
+              <span>⚡ {t("answer.viewCode")} — {engine === "python" ? "Python" : "SQL"}</span>
             </summary>
             <div className="relative mt-2">
               <pre className="clay-inset p-3 pr-16 text-xs text-[var(--color-text)] whitespace-pre-wrap font-mono overflow-x-auto">
@@ -216,7 +218,7 @@ export function AnswerCard({
                 onClick={handleCopyCode}
                 className="absolute top-2 right-2 text-[10px] font-medium px-2 py-1 rounded-full clay clay-pressable text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
               >
-                {copied ? "Copied!" : "Copy"}
+                {copied ? t("answer.copied") : t("answer.copy")}
               </button>
             </div>
           </details>

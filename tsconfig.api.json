@@ -19,6 +19,8 @@
   "include": [
     "api",
     "src/lib/chartConfig.ts",
+    "src/lib/language.ts",
+    "src/lib/languageTypes.ts",
     "src/lib/llm.ts",
     "src/lib/providers.ts"
   ]

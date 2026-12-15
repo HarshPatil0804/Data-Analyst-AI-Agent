@@ -21,6 +21,7 @@ import { DEFAULT_PROVIDER, isProviderId, type ProviderId } from "../lib/provider
 import { createAnswerCache } from "../lib/answerCache";
 import { parseChartTweak, type ChartTypeOverride, type SortOverride } from "../lib/chartTweaks";
 import { useAuth } from "../contexts/AuthContext";
+import { resolveResponseLanguage, type LanguageSetting } from "../lib/language";
 
 export type AskStage = OrchestratorStage;
 
@@ -72,6 +73,8 @@ export interface ConversationTurn {
 export interface AskOptions {
   /** When false, computed result previews are not sent to the caption endpoint. */
   allowResultSharing?: boolean;
+  /** Interface/response language preference. "auto" detects the question language. */
+  responseLanguage?: LanguageSetting;
 }
 
 function updateTurn(
@@ -88,6 +91,7 @@ export function useAskQuestion(
   options: AskOptions = {}
 ) {
   const allowResultSharing = options.allowResultSharing ?? true;
+  const responseLanguageSetting = options.responseLanguage ?? "auto";
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [provider, setProviderState] = useState<ProviderId>(loadStoredProvider);
@@ -131,7 +135,8 @@ export function useAskQuestion(
       const question = startTurn.question;
 
       const generator = runQueryWithRetries(question, csvData, history, {
-        generateQuery: (q, s, p, h) => generateQuery(q, s, p, h, provider),
+        generateQuery: (q, s, p, h) =>
+          generateQuery(q, s, p, h, provider, resolveResponseLanguage(responseLanguageSetting, q)),
         runSql: runQuery,
         runPython: runPythonCode,
         isDataFrameLoaded: () => isDataFrameLoaded(csvData),
@@ -141,7 +146,13 @@ export function useAskQuestion(
           const summary = await computeDatasetSummary(csvData, runQuery, { onlyColumns });
           return formatDatasetSummaryForPrompt(summary);
         },
-        narrate: (q, statsSummary) => generateInsight(q, statsSummary, provider),
+        narrate: (q, statsSummary) =>
+          generateInsight(
+            q,
+            statsSummary,
+            provider,
+            resolveResponseLanguage(responseLanguageSetting, q)
+          ),
         buildMetaAnswer: () => buildMetaAnswer(csvData, question),
       });
 
@@ -191,9 +202,12 @@ export function useAskQuestion(
             if (localCaption) {
               finishWithSummary(localCaption);
             } else if (allowResultSharing) {
-              generateAnswerSummary(question, resultText, merged.provider ?? provider).then(
-                finishWithSummary
-              );
+              generateAnswerSummary(
+                question,
+                resultText,
+                merged.provider ?? provider,
+                resolveResponseLanguage(responseLanguageSetting, question)
+              ).then(finishWithSummary);
             } else {
               finishWithSummary(null);
             }
@@ -201,7 +215,7 @@ export function useAskQuestion(
         }
       }
     },
-    [csvData, file, turns, provider, cache, user, allowResultSharing]
+    [csvData, file, turns, provider, cache, user, allowResultSharing, responseLanguageSetting]
   );
 
   const ask = useCallback(
@@ -275,9 +289,12 @@ export function useAskQuestion(
           if (localCaption) {
             finishWithSummary(localCaption);
           } else if (allowResultSharing) {
-            generateAnswerSummary(question, resultText, cached.actualProvider ?? provider).then(
-              finishWithSummary
-            );
+            generateAnswerSummary(
+              question,
+              resultText,
+              cached.actualProvider ?? provider,
+              resolveResponseLanguage(responseLanguageSetting, question)
+            ).then(finishWithSummary);
           } else {
             finishWithSummary(null);
           }
@@ -309,7 +326,7 @@ export function useAskQuestion(
 
       await executeTurn(newTurn, true, null);
     },
-    [csvData, file, isBusy, turns, cooldownUntil, provider, cache, executeTurn, user, allowResultSharing]
+    [csvData, file, isBusy, turns, cooldownUntil, provider, cache, executeTurn, user, allowResultSharing, responseLanguageSetting]
   );
 
   const regenerate = useCallback(

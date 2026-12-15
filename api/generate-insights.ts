@@ -6,6 +6,8 @@ import {
   RequestValidationError,
   readJsonObject,
   requireString,
+  validateResponseLanguage,
+  languageInstruction,
   wrapUntrusted,
   UNTRUSTED_DATA_INSTRUCTION,
 } from "./_lib/validation";
@@ -45,10 +47,12 @@ export default async function handler(req: Request): Promise<Response> {
   let body: Record<string, unknown>;
   let question: string;
   let statsSummary: string;
+  let responseLanguage: ReturnType<typeof validateResponseLanguage>;
   try {
     body = await readJsonObject(req);
     question = requireString(body.question, "question", LIMITS.QUESTION_CHARS);
     statsSummary = requireString(body.statsSummary, "statsSummary", LIMITS.STATS_CHARS);
+    responseLanguage = validateResponseLanguage(body.responseLanguage);
   } catch (err) {
     if (err instanceof RequestValidationError) {
       return jsonResponse({ error: err.message }, 400);
@@ -66,7 +70,12 @@ export default async function handler(req: Request): Promise<Response> {
   ].join("\n\n");
 
   try {
-    const { raw, providerUsed } = await callWithFallback(preferredProvider, SYSTEM_PROMPT, userPrompt, log);
+    const { raw, providerUsed } = await callWithFallback(
+      preferredProvider,
+      SYSTEM_PROMPT + languageInstruction(responseLanguage),
+      userPrompt,
+      log
+    );
 
     const parsed = parseModelJson<ParsedInsightResponse>(raw);
     if (!parsed || typeof parsed.narrative !== "string" || !parsed.narrative.trim()) {

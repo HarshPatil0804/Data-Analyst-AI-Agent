@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useCsvData } from "../hooks/useCsvData";
 import { useDuckDb } from "../hooks/useDuckDb";
 import { useAskQuestion } from "../hooks/useAskQuestion";
@@ -19,9 +20,13 @@ import { FollowUpChips } from "../components/FollowUpChips";
 import { WelcomeSummary } from "../components/WelcomeSummary";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
+import { LanguageSelector } from "../components/LanguageSelector";
+import { useLanguage } from "../contexts/LanguageContext";
 
 export function ToolPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const { responseLanguage } = useLanguage();
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [isSampleData, setIsSampleData] = useState(false);
   const csv = useCsvData();
@@ -40,7 +45,7 @@ export function ToolPage() {
       return true;
     }
   });
-  const ask = useAskQuestion(csv.data, uploadedFile, { allowResultSharing });
+  const ask = useAskQuestion(csv.data, uploadedFile, { allowResultSharing, responseLanguage });
   const devMode = useDevMode();
   const welcome = useWelcomeSummary(csv.data, duckDb.isTableReady);
 
@@ -123,10 +128,10 @@ export function ToolPage() {
       <div className="w-full max-w-4xl flex flex-col gap-6">
         <div className="text-center">
           <h1 className="text-2xl font-semibold text-[var(--color-text)]">
-            AI Data Analyst Agent
+            {t("app.name")}
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Ask questions about your data in plain English
+            {t("tool.subtitle")}
           </p>
         </div>
 
@@ -148,7 +153,7 @@ export function ToolPage() {
 
         {duckDb.tableError && (
           <div className="rounded-2xl bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300">
-            DuckDB error: {duckDb.tableError}
+            {t("tool.duckdbError")} {duckDb.tableError}
           </div>
         )}
 
@@ -157,7 +162,7 @@ export function ToolPage() {
             {welcome.text && <WelcomeSummary text={welcome.text} />}
             {welcome.loading && !welcome.text && (
               <p className="text-xs text-[var(--color-text-muted)] text-center">
-                Looking at your data…
+                {t("tool.looking")}
               </p>
             )}
           </>
@@ -165,20 +170,16 @@ export function ToolPage() {
 
         {csv.data && !aiConsent && (
           <div className="clay p-5 text-sm text-[var(--color-text)] flex flex-col gap-3">
-            <p className="font-semibold">Before you ask a question</p>
+            <p className="font-semibold">{t("tool.consentTitle")}</p>
             <p className="text-[var(--color-text-muted)] leading-relaxed">
-              Your dataset is parsed and computed only in this browser. To generate answers,
-              your question, column names and types, and a compact preview of computed results
-              are sent to the configured external AI provider (Groq, Gemini, Mistral, Cerebras,
-              or Cohere). If you log in, your questions, generated code and result summaries are
-              saved to Supabase history, and you can delete them at any time.
+              {t("tool.consentBody")}
             </p>
             <div className="flex justify-end">
               <button
                 onClick={acceptAiConsent}
                 className="px-4 py-2 text-sm font-semibold rounded-xl bg-[var(--color-accent)] text-white"
               >
-                I understand, continue
+                {t("tool.consentAccept")}
               </button>
             </div>
           </div>
@@ -192,10 +193,12 @@ export function ToolPage() {
                 checked={allowResultSharing}
                 onChange={(e) => toggleResultSharing(e.target.checked)}
               />
-              Send computed result previews to AI
+              {t("tool.sendPreviews")}
             </label>
+            <LanguageSelector kind="response" />
+            <LanguageSelector kind="voice" />
             <DevModeToggle devMode={devMode.devMode} onChange={devMode.setDevMode} />
-            <span className="text-xs text-[var(--color-text-muted)]">Model:</span>
+            <span className="text-xs text-[var(--color-text-muted)]">{t("tool.model")}</span>
             <ProviderSelector value={ask.provider} onChange={ask.setProvider} disabled={isBusy} />
           </div>
         )}
@@ -223,7 +226,7 @@ export function ToolPage() {
 
         {csv.data && duckDb.isLoadingTable && (
           <p className="text-xs text-[var(--color-text-muted)] text-center">
-            Loading table into DuckDB…
+            {t("tool.loadingTable")}
           </p>
         )}
 
@@ -233,7 +236,7 @@ export function ToolPage() {
               onClick={handleExportConversation}
               className="text-xs font-medium text-[var(--color-accent)] hover:underline"
             >
-              Export conversation
+              {t("tool.exportConversation")}
             </button>
           </div>
         )}

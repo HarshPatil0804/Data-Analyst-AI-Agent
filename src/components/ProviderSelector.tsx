@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { PROVIDER_OPTIONS, type ProviderId } from "../lib/providers";
 
 interface ProviderSelectorProps {
@@ -14,6 +15,7 @@ interface ProviderSelectorProps {
 // listbox, closing itself via a ref once an option is picked — and, since
 // native <details> doesn't do this on its own, also on an outside click.
 export function ProviderSelector({ value, onChange, disabled = false }: ProviderSelectorProps) {
+  const { t } = useTranslation();
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const selected = PROVIDER_OPTIONS.find((p) => p.id === value) ?? PROVIDER_OPTIONS[0];
 
@@ -35,7 +37,7 @@ export function ProviderSelector({ value, onChange, disabled = false }: Provider
   return (
     <details ref={detailsRef} className="relative">
       <summary
-        aria-label="Model"
+        aria-label={t("tool.model")}
         className={`clay clay-pressable list-none flex items-center gap-2 px-3 py-1.5 cursor-pointer select-none ${
           disabled ? "opacity-50 pointer-events-none" : ""
         }`}

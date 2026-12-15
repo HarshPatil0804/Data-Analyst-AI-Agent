@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { fetchSampleDataFile } from "../lib/sampleData";
 
 interface FileUploadProps {
@@ -8,6 +9,7 @@ interface FileUploadProps {
 }
 
 export function FileUpload({ onFileSelected, onSampleSelected, isLoading }: FileUploadProps) {
+  const { t } = useTranslation();
   const [isDragActive, setIsDragActive] = useState(false);
   const [isSampleLoading, setIsSampleLoading] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function FileUpload({ onFileSelected, onSampleSelected, isLoading }: File
       <div
         role="button"
         tabIndex={busy ? -1 : 0}
-        aria-label="Upload a data file — drop a CSV, Excel, or JSON file here, or press Enter to browse"
+        aria-label={t("upload.aria", { defaultValue: "Upload a data file — drop a CSV, Excel, or JSON file here, or press Enter to browse" })}
         aria-disabled={busy}
         onDragOver={(e) => {
           e.preventDefault();
@@ -101,10 +103,10 @@ export function FileUpload({ onFileSelected, onSampleSelected, isLoading }: File
         </div>
 
         <p className="text-lg font-medium text-[var(--color-text)]">
-          {isLoading ? "Reading file…" : "Drop a data file here"}
+          {isLoading ? t("upload.reading", { defaultValue: "Reading file…" }) : t("upload.drop", { defaultValue: "Drop a data file here" })}
         </p>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          CSV, Excel, or JSON — or click to browse — up to 25MB, parsed entirely in your browser
+          {t("upload.hint", { defaultValue: "CSV, Excel, or JSON — or click to browse — up to 25MB, parsed entirely in your browser" })}
         </p>
       </div>
 
@@ -114,7 +116,7 @@ export function FileUpload({ onFileSelected, onSampleSelected, isLoading }: File
           disabled={busy}
           className="text-sm font-medium text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:cursor-default"
         >
-          {isSampleLoading ? "Loading sample data…" : "Or try it instantly with sample sales data →"}
+          {isSampleLoading ? t("upload.loadingSample", { defaultValue: "Loading sample data…" }) : t("upload.trySample", { defaultValue: "Or try it instantly with sample sales data →" })}
         </button>
         {sampleError && (
           <p className="mt-1 text-xs text-red-600 dark:text-red-400">{sampleError}</p>

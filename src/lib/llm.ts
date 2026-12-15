@@ -1,5 +1,6 @@
 import { isProviderId, DEFAULT_PROVIDER, type ProviderId } from "./providers";
 import { validateChartConfig } from "./chartConfig";
+import type { LanguageCode } from "./languageTypes";
 
 export class LlmError extends Error {}
 
@@ -48,7 +49,8 @@ export async function generateQuery(
   schemaDescription: string,
   previousAttempt?: PreviousAttempt | null,
   history?: HistoryTurn[],
-  provider?: string
+  provider?: string,
+  responseLanguage: LanguageCode = "en"
 ): Promise<GeneratedQuery> {
   let res: Response;
   try {
@@ -61,6 +63,7 @@ export async function generateQuery(
         previousAttempt: previousAttempt ?? null,
         history: history ?? [],
         provider,
+        responseLanguage,
       }),
     });
   } catch {
@@ -121,14 +124,15 @@ export interface GeneratedInsight {
 export async function generateInsight(
   question: string,
   statsSummary: string,
-  provider?: string
+  provider?: string,
+  responseLanguage: LanguageCode = "en"
 ): Promise<GeneratedInsight> {
   let res: Response;
   try {
     res = await fetch("/api/generate-insights", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, statsSummary, provider }),
+      body: JSON.stringify({ question, statsSummary, provider, responseLanguage }),
     });
   } catch {
     throw new LlmError(
@@ -176,13 +180,14 @@ interface GenerateAnswerSummaryResponse {
 export async function generateAnswerSummary(
   question: string,
   resultSummary: string,
-  provider?: string
+  provider?: string,
+  responseLanguage: LanguageCode = "en"
 ): Promise<string | null> {
   try {
     const res = await fetch("/api/generate-answer-summary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, resultSummary, provider }),
+      body: JSON.stringify({ question, resultSummary, provider, responseLanguage }),
     });
 
     const contentType = res.headers.get("content-type") ?? "";

@@ -42,6 +42,7 @@ describe("outbound request contents (privacy)", () => {
       "previousAttempt",
       "provider",
       "question",
+      "responseLanguage",
       "schemaDescription",
     ]);
     expect(JSON.stringify(sent)).not.toContain("North");
@@ -57,7 +58,12 @@ describe("outbound request contents (privacy)", () => {
       })
     );
     await generateInsight("summarize", "Total rows: 2\n- revenue: min=1", "groq");
-    expect(Object.keys(sent).sort()).toEqual(["provider", "question", "statsSummary"]);
+    expect(Object.keys(sent).sort()).toEqual([
+      "provider",
+      "question",
+      "responseLanguage",
+      "statsSummary",
+    ]);
   });
 
   it("generateAnswerSummary sends only question, resultSummary and provider", async () => {
@@ -70,7 +76,12 @@ describe("outbound request contents (privacy)", () => {
       })
     );
     await generateAnswerSummary("q", "x=1", "groq");
-    expect(Object.keys(sent).sort()).toEqual(["provider", "question", "resultSummary"]);
+    expect(Object.keys(sent).sort()).toEqual([
+      "provider",
+      "question",
+      "responseLanguage",
+      "resultSummary",
+    ]);
   });
 
   it("rejects a model-generated chart with an unknown type", async () => {

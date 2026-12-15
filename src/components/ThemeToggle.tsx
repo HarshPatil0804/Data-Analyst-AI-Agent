@@ -1,14 +1,16 @@
+import { useTranslation } from "react-i18next";
 import { useTheme } from "../contexts/ThemeContext";
 
 export function ThemeToggle() {
+  const { t } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
 
   return (
     <button
       onClick={toggleTheme}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={isDark ? t("theme.light", { defaultValue: "Switch to light mode" }) : t("theme.dark", { defaultValue: "Switch to dark mode" })}
+      title={isDark ? t("theme.light", { defaultValue: "Switch to light mode" }) : t("theme.dark", { defaultValue: "Switch to dark mode" })}
       className="clay clay-pressable flex items-center justify-center h-10 w-10 text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
       style={{ borderRadius: 9999 }}
     >

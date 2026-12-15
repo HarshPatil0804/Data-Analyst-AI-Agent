@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { QueryResult } from "../lib/duckdb";
-import { formatDisplayValue } from "../lib/formatValue";
 import { downloadResultAsCsv } from "../lib/downloadCsv";
+import { useLanguage } from "../contexts/LanguageContext";
 
 interface ResultTableProps {
   result: QueryResult;
@@ -11,6 +12,8 @@ interface ResultTableProps {
 const PAGE_SIZE = 50;
 
 export function ResultTable({ result, questionForFilename }: ResultTableProps) {
+  const { t } = useTranslation();
+  const { formatValue, formatNumber } = useLanguage();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const visibleRows = result.rows.slice(0, visibleCount);
   const hasMore = visibleCount < result.rows.length;
@@ -22,7 +25,7 @@ export function ResultTable({ result, questionForFilename }: ResultTableProps) {
           onClick={() => downloadResultAsCsv(result, questionForFilename)}
           className="text-xs font-medium text-[var(--color-accent)] hover:underline"
         >
-          Download as CSV
+          {t("tool.downloadCsv")}
         </button>
       </div>
       <table className="min-w-full text-sm text-left">
@@ -43,7 +46,7 @@ export function ResultTable({ result, questionForFilename }: ResultTableProps) {
                   {row[col] === null || row[col] === undefined ? (
                     <span className="text-[var(--color-text-muted)] italic">null</span>
                   ) : (
-                    formatDisplayValue(row[col])
+                    formatValue(row[col])
                   )}
                 </td>
               ))}
@@ -53,14 +56,14 @@ export function ResultTable({ result, questionForFilename }: ResultTableProps) {
       </table>
       <div className="flex items-center justify-between gap-3 px-4 py-2 flex-wrap">
         <p className="text-xs text-[var(--color-text-muted)]">
-          Showing {visibleRows.length.toLocaleString("en-US")} of {result.rows.length.toLocaleString("en-US")} row(s)
+          {t("tool.showingRows", { shown: formatNumber(visibleRows.length), total: formatNumber(result.rows.length) })}
         </p>
         {hasMore && (
           <button
             onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
             className="text-xs font-medium text-[var(--color-accent)] hover:underline"
           >
-            Show {Math.min(PAGE_SIZE, result.rows.length - visibleCount)} more
+            {t("table.showMore", { defaultValue: "Show {{count}} more", count: Math.min(PAGE_SIZE, result.rows.length - visibleCount) })}
           </button>
         )}
       </div>

@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeAll } from "vitest";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "../contexts/ThemeContext";
+import { LanguageProvider } from "../contexts/LanguageContext";
 import { ChartViewer } from "./ChartViewer";
 
 // Regression test for the KPI/table branch DOM reuse bug: switching away from
@@ -55,7 +56,11 @@ describe("ChartViewer KPI and table branches", () => {
       React.createElement(
         ThemeProvider,
         null,
-        React.createElement(ChartViewer, { result, chartTypeOverride: "kpi" })
+        React.createElement(
+          LanguageProvider,
+          null,
+          React.createElement(ChartViewer, { result, chartTypeOverride: "kpi" })
+        )
       )
     );
     expect(el.textContent).toContain("Est");
@@ -68,7 +73,11 @@ describe("ChartViewer KPI and table branches", () => {
       React.createElement(
         ThemeProvider,
         null,
-        React.createElement(ChartViewer, { result, chartTypeOverride: "table" })
+        React.createElement(
+          LanguageProvider,
+          null,
+          React.createElement(ChartViewer, { result, chartTypeOverride: "table" })
+        )
       )
     );
     expect(el.textContent).toContain("Showing the data table below");

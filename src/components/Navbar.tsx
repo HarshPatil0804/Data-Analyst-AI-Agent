@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { ThemeToggle } from "./ThemeToggle";
+import { LanguageSelector } from "./LanguageSelector";
 import { useAuth } from "../contexts/AuthContext";
 import { isAuthConfigured } from "../lib/supabase";
 
@@ -11,12 +13,13 @@ interface NavbarProps {
 }
 
 const HOME_NAV_LINKS = [
-  { label: "Features", id: "features" },
-  { label: "Architecture", id: "architecture" },
-  { label: "Try Demo", id: "tool" },
-];
+  { labelKey: "nav.features", id: "features" },
+  { labelKey: "nav.architecture", id: "architecture" },
+  { labelKey: "nav.tryDemo", id: "tool" },
+] as const;
 
 function AuthControl() {
+  const { t } = useTranslation();
   const { user, loading, signInWithGoogle, signOut } = useAuth();
 
   // Not configured at all (no env vars set) — the login button doesn't
@@ -30,7 +33,7 @@ function AuthControl() {
         onClick={signInWithGoogle}
         className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text)]"
       >
-        Log in
+        {t("nav.login")}
       </button>
     );
   }
@@ -41,21 +44,25 @@ function AuthControl() {
         to="/history"
         className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors"
       >
-        History
+        {t("nav.history")}
       </Link>
       <button
         onClick={signOut}
-        title={user.email ?? "Sign out"}
+        title={user.email ?? t("nav.logout")}
         className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text)]"
       >
-        Sign out
+        {t("nav.logout")}
       </button>
     </div>
   );
 }
 
 export function Navbar({ onNavigate, variant }: NavbarProps) {
-  const navLinks = variant === "home" ? HOME_NAV_LINKS : [{ label: "← Home", id: "top" }];
+  const { t } = useTranslation();
+  const navLinks =
+    variant === "home"
+      ? HOME_NAV_LINKS
+      : [{ labelKey: "nav.home" as const, id: "top" }];
 
   return (
     <div className="sticky top-4 z-20 w-full max-w-4xl px-2">
@@ -74,19 +81,20 @@ export function Navbar({ onNavigate, variant }: NavbarProps) {
               onClick={() => onNavigate(link.id)}
               className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors"
             >
-              {link.label}
+              {t(link.labelKey)}
             </button>
           ))}
         </div>
 
         <div className="flex items-center gap-2">
+          <LanguageSelector kind="ui" compact />
           <AuthControl />
           <a
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="View source on GitHub"
-            title="View source on GitHub"
+            aria-label={t("nav.github")}
+            title={t("nav.github")}
             className="clay clay-pressable flex items-center justify-center h-9 w-9 text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
             style={{ borderRadius: 9999 }}
           >
