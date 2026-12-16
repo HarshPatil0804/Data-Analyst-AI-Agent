@@ -95,7 +95,7 @@ export function createActiveDataset(
   };
 }
 
-function isDateColumn(dataset: ActiveDataset, column: string): boolean {
+export function isDateColumn(dataset: ActiveDataset, column: string): boolean {
   const meta = dataset.data.columns.find((c) => c.name === column);
   if (meta) {
     if (meta.type === "date") return true;
@@ -120,6 +120,10 @@ function isNumericColumn(dataset: ActiveDataset, column: string): boolean {
     if (text === undefined || text === null || String(text).trim() === "") return false;
     return Number.isFinite(Number(String(text).trim()));
   });
+}
+
+export function dateColumnsForDataset(dataset: ActiveDataset): string[] {
+  return dataset.revision.columns.filter((column) => isDateColumn(dataset, column));
 }
 
 function validSnapshotReason(reason: SnapshotPlan["reason"]): string {
@@ -297,6 +301,8 @@ export function cardFingerprint(card: DashboardCard): string {
     card.drill ?? null,
     card.xAxis ?? "",
     card.yAxis ?? "",
+    card.comparison ?? null,
+    card.target ?? null,
     card.geo
       ? {
           type: card.geo.type,

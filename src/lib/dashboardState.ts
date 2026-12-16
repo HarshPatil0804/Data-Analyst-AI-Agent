@@ -95,6 +95,8 @@ export function duplicateDashboardInState(
       id: nextDashboardId("card"),
       ...(card.drill ? { drill: { ...card.drill, hierarchy: [...card.drill.hierarchy] } } : {}),
       layout: { ...card.layout },
+      ...(card.comparison ? { comparison: { ...card.comparison } } : {}),
+      ...(card.target ? { target: { ...card.target } } : {}),
       provenance: { ...card.provenance },
       snapshotResult: card.snapshotResult
         ? { columns: [...card.snapshotResult.columns], rows: card.snapshotResult.rows }
@@ -210,6 +212,8 @@ export interface CardPatch {
   plan?: DashboardCard["plan"];
   drill?: DashboardCard["drill"] | null;
   geo?: DashboardCard["geo"];
+  comparison?: DashboardCard["comparison"] | null;
+  target?: DashboardCard["target"] | null;
 }
 
 export function updateCardInState(
@@ -252,6 +256,14 @@ export function updateCardInState(
               else next.drill = patch.drill;
             }
             if (patch.geo !== undefined) next.geo = patch.geo;
+            if (patch.comparison !== undefined) {
+              if (patch.comparison === null) delete next.comparison;
+              else next.comparison = { ...patch.comparison };
+            }
+            if (patch.target !== undefined) {
+              if (patch.target === null) delete next.target;
+              else next.target = { ...patch.target };
+            }
             return next;
           }),
         },

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ActiveDataset, Dashboard, DashboardFilter } from "../lib/dashboardTypes";
 import { isFilterValid } from "../lib/dashboardEngine";
 import { nextDashboardId } from "../lib/dashboardProvenance";
+import { formatFilterSummary } from "../lib/dashboardFormat";
 import { useLanguage } from "../contexts/LanguageContext";
 
 interface DashboardFilterBarProps {
@@ -172,31 +173,8 @@ export function DashboardFilterBar({
     onChange(dashboard.filters.map((f) => (f.id === id ? { ...f, enabled } : f)));
   }
 
-  function filterSummary(filter: DashboardFilter): string {
-    if (filter.kind === "categorical" || filter.kind === "geo") {
-      const shown = filter.values.slice(0, 3).map((v) => v).join(", ");
-      const more = filter.values.length > 3 ? ` +${filter.values.length - 3}` : "";
-      const relation = filter.mode === "include" ? "in" : "not in";
-      return `${filter.column} ${relation} [${shown}${more}]${filter.includeMissing ? " + missing" : ""}`;
-    }
-    if (filter.kind === "numeric") {
-      if (filter.operator === "between") {
-        return `${filter.column} ${filter.min ?? "…"} ${filter.minInclusive === false ? "<" : "≤"} x ${filter.maxInclusive === false ? "<" : "≤"} ${filter.max ?? "…"}`;
-      }
-      const symbols: Record<string, string> = { gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=" };
-      return `${filter.column} ${symbols[filter.operator]} ${formatValue(filter.value)}`;
-    }
-    if (filter.kind === "date") {
-      return `${filter.column} ${filter.start ?? "…"} – ${filter.end ?? "…"}`;
-    }
-    if (filter.kind === "missing") {
-      return `${filter.column}: ${t("dashboard.missing." + filter.mode)}`;
-    }
-    if (filter.kind === "topN") {
-      return `${t("dashboard." + filter.direction)} ${filter.n} ${filter.column} · ${filter.measure}`;
-    }
-    return "";
-  }
+  const filterSummary = (filter: DashboardFilter): string =>
+    formatFilterSummary(filter, t, formatValue);
 
   const numericColumns = dataset.data.columns
     .filter((c) => c.type === "number")

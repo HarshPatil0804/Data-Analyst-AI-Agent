@@ -5,10 +5,15 @@ import type {
   DashboardCard,
   DashboardFilter,
   DateGrain,
+  ComparisonPreset,
+  ComparisonResult,
   GroupPlan,
+  KpiComparisonConfig,
+  KpiTargetConfig,
   MetricDefinition,
   MetricPlan,
   RowsPlan,
+  TargetResult,
   TopNFilter,
 } from "./dashboardTypes";
 import { MAX_FILTER_VALUES, MAX_TOP_N } from "./dashboardTypes";
@@ -17,9 +22,122 @@ export interface ComputationResult {
   status: "ready" | "snapshot" | "stale" | "error";
   result: QueryResult | null;
   message?: string;
+  comparison?: ComparisonResult | null;
+  target?: TargetResult | null;
 }
 
 const DAY_MS = 86_400_000;
+export const COMPARISON_PRESETS: ComparisonPreset[] = [
+  "previous-month",
+  "previous-quarter",
+  "previous-year",
+  "equivalent",
+  "custom",
+];
+
+function parseDateOnlyUtc(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const ms = Date.UTC(year, month - 1, day);
+  const d = new Date(ms);
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return null;
+  }
+  return ms;
+}
+
+function formatDateOnlyUtc(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(
+    d.getUTCDate()
+  ).padStart(2, "0")}`;
+}
+
+function shiftYearBack(ms: number): number {
+  const d = new Date(ms);
+  const year = d.getUTCFullYear() - 1;
+  const month = d.getUTCMonth();
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(d.getUTCDate(), lastDay));
+}
+
+export interface ResolvedComparisonPeriods {
+  currentStartMs: number;
+  currentEndExclusiveMs: number;
+  previousStartMs: number;
+  previousEndExclusiveMs: number;
+  currentStart: string;
+  currentEnd: string;
+  previousStart: string;
+  previousEnd: string;
+}
+
+/** Resolves UTC date-only inclusive ranges into half-open millisecond ranges. */
+export function resolveComparisonPeriods(
+  config: KpiComparisonConfig
+): ResolvedComparisonPeriods | null {
+  const start = parseDateOnlyUtc(config.currentStart);
+  const end = parseDateOnlyUtc(config.currentEnd);
+  if (start === null || end === null || start > end) return null;
+  let prevStart: number | null = null;
+  let prevEnd: number | null = null;
+  if (config.preset === "previous-month") {
+    prevStart = Date.UTC(new Date(start).getUTCFullYear(), new Date(start).getUTCMonth() - 1, 1);
+    prevEnd = Date.UTC(new Date(start).getUTCFullYear(), new Date(start).getUTCMonth(), 0);
+  } else if (config.preset === "previous-quarter") {
+    const d = new Date(start);
+    const quarterStartMonth = Math.floor(d.getUTCMonth() / 3) * 3;
+    const prevQuarterStartMonth = quarterStartMonth - 3;
+    prevStart = Date.UTC(d.getUTCFullYear(), prevQuarterStartMonth, 1);
+    prevEnd = Date.UTC(d.getUTCFullYear(), prevQuarterStartMonth + 3, 0);
+  } else if (config.preset === "previous-year") {
+    prevStart = shiftYearBack(start);
+    prevEnd = shiftYearBack(end);
+  } else if (config.preset === "equivalent") {
+    const length = end - start + DAY_MS;
+    prevEnd = start - DAY_MS;
+    prevStart = prevEnd - length + DAY_MS;
+  } else if (config.preset === "custom") {
+    if (!config.previousStart || !config.previousEnd) return null;
+    prevStart = parseDateOnlyUtc(config.previousStart);
+    prevEnd = parseDateOnlyUtc(config.previousEnd);
+    if (prevStart === null || prevEnd === null || prevStart > prevEnd) return null;
+  }
+  if (prevStart === null || prevEnd === null) return null;
+  return {
+    currentStartMs: start,
+    currentEndExclusiveMs: end + DAY_MS,
+    previousStartMs: prevStart,
+    previousEndExclusiveMs: prevEnd + DAY_MS,
+    currentStart: formatDateOnlyUtc(start),
+    currentEnd: formatDateOnlyUtc(end),
+    previousStart: formatDateOnlyUtc(prevStart),
+    previousEnd: formatDateOnlyUtc(prevEnd),
+  };
+}
+
+export function isComparisonConfigValid(
+  config: KpiComparisonConfig,
+  columns: string[],
+  dateColumns: string[]
+): boolean {
+  if (!config || typeof config.dateColumn !== "string") return false;
+  if (!columns.includes(config.dateColumn) || !dateColumns.includes(config.dateColumn)) return false;
+  if (!COMPARISON_PRESETS.includes(config.preset)) return false;
+  return resolveComparisonPeriods(config) !== null;
+}
+
+export function isTargetConfigValid(config: KpiTargetConfig): boolean {
+  return (
+    Boolean(config) &&
+    typeof config.value === "number" &&
+    Number.isFinite(config.value) &&
+    (config.direction === "higher-better" || config.direction === "lower-better")
+  );
+}
 
 export function isMissing(value: unknown): boolean {
   if (value === null || value === undefined) return true;
@@ -445,6 +563,12 @@ function validateMetric(metric: MetricDefinition, columns: string[]): boolean {
   return true;
 }
 
+function computeMetricPlanValue(rows: Record<string, string>[], metric: MetricDefinition): number | null {
+  const result = computeMetricPlan(rows, metric);
+  const value = result.rows[0]?.value;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 function computeMetricPlan(
   rows: Record<string, string>[],
   metric: MetricDefinition
@@ -510,6 +634,100 @@ export function cardMatchesDataset(dataset: ActiveDataset, card: DashboardCard):
   );
 }
 
+function computeComparison(
+  dataset: ActiveDataset,
+  card: DashboardCard,
+  metric: MetricDefinition,
+  filters: DashboardFilter[],
+  config: KpiComparisonConfig
+): ComparisonResult | null {
+  if (card.provenance.isTruncated) return null;
+  const columns = dataset.revision.columns;
+  const dateMeta = dataset.data.columns.find((c) => c.name === config.dateColumn);
+  const looksDate =
+    dateMeta?.type === "date" ||
+    dataset.data.rows.some((row) => {
+      const text = row[config.dateColumn];
+      return text !== undefined && /^\d{4}-\d{1,2}-\d{1,2}/.test(String(text).trim());
+    });
+  if (!looksDate) return null;
+  const periods = resolveComparisonPeriods(config);
+  if (!periods) return null;
+  // Preserve every applicable filter, but replace date bounds on the comparison date field.
+  const baseFilters = filters.filter(
+    (filter) => !(filter.kind === "date" && filter.column === config.dateColumn)
+  );
+  const baseRows = applyFilters(dataset.data.rows, columns, baseFilters);
+  const inRange = (startMs: number, endExclusiveMs: number) =>
+    baseRows.filter((row) => {
+      const ms = parseDateMs(row[config.dateColumn]);
+      return ms !== null && ms >= startMs && ms < endExclusiveMs;
+    });
+  const currentRows = inRange(periods.currentStartMs, periods.currentEndExclusiveMs);
+  const previousRows = inRange(periods.previousStartMs, periods.previousEndExclusiveMs);
+  const currentValue = computeMetricPlanValue(currentRows, metric);
+  const previousValue = computeMetricPlanValue(previousRows, metric);
+  const absoluteChange =
+    currentValue !== null && previousValue !== null ? currentValue - previousValue : null;
+  const percentChange =
+    absoluteChange !== null && previousValue !== null && previousValue !== 0
+      ? (absoluteChange / Math.abs(previousValue)) * 100
+      : null;
+  const percentMetric = metric.format === "percent" || metric.op === "percent";
+  return {
+    dateColumn: config.dateColumn,
+    currentStart: periods.currentStart,
+    currentEnd: periods.currentEnd,
+    previousStart: periods.previousStart,
+    previousEnd: periods.previousEnd,
+    currentValue,
+    previousValue,
+    absoluteChange,
+    percentChange,
+    // `ratio` with format="percent" returns a fraction; op="percent" returns percentage points.
+    percentagePointChange:
+      percentMetric && absoluteChange !== null
+        ? metric.op === "percent"
+          ? absoluteChange
+          : absoluteChange * 100
+        : null,
+    percentMetric,
+    currentRowCount: currentRows.length,
+    previousRowCount: previousRows.length,
+  };
+}
+
+function computeTarget(
+  metric: MetricDefinition,
+  value: number | null,
+  config: KpiTargetConfig
+): TargetResult | null {
+  if (!isTargetConfigValid(config)) return null;
+  // Targets for percent metrics are entered in percentage points (0-100 scale).
+  const percentMetric = metric.format === "percent" || metric.op === "percent";
+  const actual =
+    value !== null && Number.isFinite(value)
+      ? percentMetric && metric.op !== "percent"
+        ? value * 100
+        : value
+      : null;
+  const difference = actual !== null ? actual - config.value : null;
+  const percentOfTarget =
+    actual !== null && config.value > 0 ? (actual / config.value) * 100 : null;
+  let met: boolean | null = null;
+  if (actual !== null) {
+    met = config.direction === "higher-better" ? actual >= config.value : actual <= config.value;
+  }
+  return {
+    target: config.value,
+    direction: config.direction,
+    actual,
+    difference,
+    percentOfTarget,
+    met,
+  };
+}
+
 export function computeCardResult(
   dataset: ActiveDataset,
   card: DashboardCard,
@@ -542,7 +760,23 @@ export function computeCardResult(
     if (plan.kind === "group") result = computeGroupPlan(filteredRows, plan);
     else if (plan.kind === "metric") result = computeMetricPlan(filteredRows, plan.metric as MetricDefinition);
     else result = computeRowsPlan(filteredRows, plan);
-    return { status: "ready", result };
+    let comparison: ComparisonResult | null = null;
+    let target: TargetResult | null = null;
+    if (plan.kind === "metric") {
+      const metric = plan.metric;
+      if (card.comparison) {
+        comparison = computeComparison(dataset, card, metric, filters, card.comparison);
+      }
+      if (card.target) {
+        target = computeTarget(metric, computeMetricPlanValue(filteredRows, metric), card.target);
+      }
+    }
+    return {
+      status: "ready",
+      result,
+      ...(card.comparison ? { comparison } : {}),
+      ...(card.target ? { target } : {}),
+    };
   } catch {
     return { status: "error", result: card.snapshotResult, message: "calculation-failed" };
   }
@@ -562,6 +796,8 @@ export function dashboardCacheKey(
     card.plan,
     card.drill,
     card.id,
+    card.comparison ?? null,
+    card.target ?? null,
     filters.filter((f) => f.enabled),
   ]);
 }

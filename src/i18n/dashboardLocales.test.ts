@@ -56,6 +56,10 @@ describe("dashboard localization resources", () => {
       "dashboard.invalidFilter",
       "dashboard.computing",
       "dashboard.noData",
+      "dashboard.exportImage",
+      "dashboard.compare.title",
+      "dashboard.target.title",
+      "dashboard.removeStale",
     ];
     for (const code of languages) {
       const dict = await loadLocale(code);

@@ -21,7 +21,8 @@ import {
   MAX_IMPORT_BYTES,
   MAX_TOP_N,
 } from "./dashboardTypes";
-import { parseDateMs } from "./dashboardEngine";
+import { COMPARISON_PRESETS, parseDateMs } from "./dashboardEngine";
+import type { KpiComparisonConfig, KpiTargetConfig } from "./dashboardTypes";
 import { nextDashboardId } from "./dashboardProvenance";
 
 export type ImportErrorCode =
@@ -120,6 +121,41 @@ function validateMetricShape(raw: unknown): MetricDefinition | null {
   }
   if (metric.op === "weighted_avg" && !metric.weight) return null;
   return metric;
+}
+
+function validateComparisonShape(raw: unknown): KpiComparisonConfig | null {
+  if (!isRecord(raw)) return null;
+  if (!safeString(raw.dateColumn, 200) || !raw.dateColumn) return null;
+  if (
+    typeof raw.preset !== "string" ||
+    !COMPARISON_PRESETS.includes(raw.preset as KpiComparisonConfig["preset"])
+  ) {
+    return null;
+  }
+  const isDateOnly = (value: unknown): value is string =>
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && parseDateMs(value) !== null;
+  if (!isDateOnly(raw.currentStart) || !isDateOnly(raw.currentEnd)) return null;
+  if ((parseDateMs(raw.currentStart) as number) > (parseDateMs(raw.currentEnd) as number)) return null;
+  const config: KpiComparisonConfig = {
+    dateColumn: raw.dateColumn,
+    preset: raw.preset as KpiComparisonConfig["preset"],
+    currentStart: raw.currentStart,
+    currentEnd: raw.currentEnd,
+  };
+  if (raw.preset === "custom") {
+    if (!isDateOnly(raw.previousStart) || !isDateOnly(raw.previousEnd)) return null;
+    if ((parseDateMs(raw.previousStart) as number) > (parseDateMs(raw.previousEnd) as number)) return null;
+    config.previousStart = raw.previousStart;
+    config.previousEnd = raw.previousEnd;
+  }
+  return config;
+}
+
+function validateTargetShape(raw: unknown): KpiTargetConfig | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.value !== "number" || !Number.isFinite(raw.value)) return null;
+  if (raw.direction !== "higher-better" && raw.direction !== "lower-better") return null;
+  return { value: raw.value, direction: raw.direction };
 }
 
 function validatePlanShape(raw: unknown): DashboardCard["plan"] | null {
@@ -425,6 +461,18 @@ function validateCardShape(raw: unknown, now: number): DashboardCard | null {
     if (!parsed) return null;
     metric = parsed;
   }
+  let comparison: KpiComparisonConfig | undefined;
+  if (raw.comparison !== undefined && raw.comparison !== null) {
+    const parsed = validateComparisonShape(raw.comparison);
+    if (!parsed) return null;
+    comparison = parsed;
+  }
+  let target: KpiTargetConfig | undefined;
+  if (raw.target !== undefined && raw.target !== null) {
+    const parsed = validateTargetShape(raw.target);
+    if (!parsed) return null;
+    target = parsed;
+  }
   let geo: DashboardGeoConfig | undefined;
   if (raw.geo !== undefined) {
     const parsed = validateGeoShape(raw.geo);
@@ -474,6 +522,8 @@ function validateCardShape(raw: unknown, now: number): DashboardCard | null {
     // Imported configurations never restore prior analytical rows.
     snapshotResult: null,
     ...(metric ? { metric } : {}),
+    ...(comparison ? { comparison } : {}),
+    ...(target ? { target } : {}),
     ...(geo ? { geo } : {}),
     ...(drill ? { drill } : {}),
     layout: { size: layoutSize },
@@ -500,6 +550,8 @@ export function exportDashboardConfig(
       },
       layout: { ...card.layout },
       ...(card.metric ? { metric: { ...card.metric } } : {}),
+      ...(card.comparison ? { comparison: { ...card.comparison } } : {}),
+      ...(card.target ? { target: { ...card.target } } : {}),
       ...(card.geo
         ? {
             geo: {

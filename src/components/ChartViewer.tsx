@@ -44,6 +44,8 @@ interface ChartViewerProps {
   onGeoConfigChange?: (config: DashboardGeoConfig) => void;
   hideTypeSelector?: boolean;
   hideExport?: boolean;
+  /** Forces light palette for print-friendly output while printing. */
+  forceLight?: boolean;
 }
 
 type GeoModule = typeof import("./GeoView");
@@ -92,10 +94,11 @@ export function ChartViewer({
   onGeoConfigChange,
   hideTypeSelector = false,
   hideExport = false,
+  forceLight = false,
 }: ChartViewerProps) {
   const { t, i18n } = useTranslation();
   const { theme } = useTheme();
-  const isDark = theme === "dark";
+  const isDark = theme === "dark" && !forceLight;
   const colors = isDark ? PALETTE_DARK : PALETTE_LIGHT;
   const textColor = isDark ? "#ede9f7" : "#2e2b45";
   const mutedTextColor = isDark ? "#a29cc2" : "#6b6785";

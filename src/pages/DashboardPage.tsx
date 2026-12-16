@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Navbar } from "../components/Navbar";
@@ -14,6 +14,13 @@ import {
   type ImportErrorCode,
 } from "../lib/dashboardIO";
 import { regionLevel } from "../lib/geoFields";
+import { formatFilterSummary } from "../lib/dashboardFormat";
+import { useLanguage } from "../contexts/LanguageContext";
+import {
+  DashboardExportError,
+  exportDashboardPng,
+  type DashboardExportErrorCode,
+} from "../lib/dashboardExport";
 
 type ConfirmAction = { kind: "delete" | "clear"; dashboardId: string; name: string };
 
@@ -48,7 +55,22 @@ export default function DashboardPage() {
   const [nameDraft, setNameDraft] = useState("");
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
   const [presentationMode, setPresentationMode] = useState(false);
+  const [exportingImage, setExportingImage] = useState(false);
+  const [printMode, setPrintMode] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const exportRootRef = useRef<HTMLElement | null>(null);
+  const { formatValue } = useLanguage();
+
+  useEffect(() => {
+    const before = () => setPrintMode(true);
+    const after = () => setPrintMode(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
 
   const cardsById = useMemo(() => {
     const map = new Map<string, { title: string; index: number }>();
@@ -152,6 +174,43 @@ export default function DashboardPage() {
     setConfirm(null);
   }
 
+  const activeFilterSummaries = useMemo(
+    () =>
+      (activeDashboard?.filters ?? [])
+        .filter((filter) => filter.enabled)
+        .map((filter) => formatFilterSummary(filter, t, formatValue)),
+    [activeDashboard, t, formatValue]
+  );
+
+  async function handleExportDashboardImage() {
+    if (!activeDashboard || !exportRootRef.current || exportingImage) return;
+    setExportingImage(true);
+    setSeedError(null);
+    const metaLines = [
+      `${t("dashboard.exportedAt")}: ${new Date().toLocaleString()}`,
+      activeDataset
+        ? `${t("dashboard.dataset")}: ${activeDataset.identity.name} · ${activeDataset.revision.rowCount} ${t("dashboard.rows")} · ${t("dashboard.revision")} ${activeDataset.revision.revision}`
+        : t("dashboard.noDatasetExport"),
+      activeFilterSummaries.length > 0
+        ? `${t("dashboard.filters")}: ${activeFilterSummaries.join(" · ")}`
+        : t("dashboard.noActiveFilters"),
+      t("dashboard.sessionOnlyNote"),
+    ];
+    try {
+      await exportDashboardPng(exportRootRef.current, {
+        title: activeDashboard.name,
+        metaLines,
+      });
+      setNotice(t("dashboard.imageExported"));
+    } catch (error) {
+      const code: DashboardExportErrorCode =
+        error instanceof DashboardExportError ? error.code : "failed";
+      setSeedError(t("dashboard.exportError." + code));
+    } finally {
+      setExportingImage(false);
+    }
+  }
+
   function handleExportConfig() {
     const json = serializeDashboardConfig(state, {
       includeSnapshots: false,
@@ -248,7 +307,7 @@ export default function DashboardPage() {
       </div>
 
       <main className="w-full max-w-6xl flex flex-col gap-4">
-        <header className="flex flex-col gap-3">
+        <header className="flex flex-col gap-3 print:hidden">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h1 className="text-2xl font-semibold text-[var(--color-text)]">
@@ -274,8 +333,19 @@ export default function DashboardPage() {
               </button>
               <button
                 type="button"
+                data-export-dashboard-image
+                onClick={() => void handleExportDashboardImage()}
+                disabled={!activeDashboard || activeDashboard.cards.length === 0 || exportingImage}
+                className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text)] disabled:opacity-40"
+              >
+                {exportingImage ? t("dashboard.exportingImage") : t("dashboard.exportImage")}
+              </button>
+              <button
+                type="button"
+                data-print-dashboard
                 onClick={() => window.print()}
-                className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text)]"
+                disabled={!activeDashboard || activeDashboard.cards.length === 0}
+                className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text)] disabled:opacity-40"
               >
                 {t("dashboard.print")}
               </button>
@@ -470,12 +540,55 @@ export default function DashboardPage() {
               <Link to="/app" className="underline">{t("dashboard.uploadDataset")}</Link>
             </p>
           )}
-          {activeDataset && staleCards > 0 && (
-            <p className="text-[11px] text-amber-700 dark:text-amber-300">
-              {t("dashboard.staleBanner", { count: staleCards })}
-            </p>
+          {activeDataset && staleCards > 0 && activeDashboard && (
+            <div className="flex items-center gap-2 flex-wrap text-[11px] text-amber-700 dark:text-amber-300 print:hidden">
+              <p>{t("dashboard.staleBanner", { count: staleCards })}</p>
+              <button
+                type="button"
+                data-remove-stale-cards
+                onClick={() => {
+                  const staleIds = activeDashboard.cards
+                    .filter(
+                      (card) =>
+                        card.provenance.datasetId !== activeDataset.identity.id ||
+                        card.provenance.datasetRevision !== activeDataset.revision.revision
+                    )
+                    .map((card) => card.id);
+                  staleIds.forEach((cardId) => removeCard(activeDashboard.id, cardId));
+                  setNotice(t("dashboard.staleCleared"));
+                }}
+                className="clay clay-pressable px-2.5 py-1 text-[10px] font-semibold text-[var(--color-text)]"
+              >
+                {t("dashboard.removeStale")}
+              </button>
+            </div>
           )}
         </header>
+
+        {activeDashboard && (
+          <section className="hidden print:block mb-4 text-xs text-black" data-print-summary>
+            <h2 className="text-xl font-bold">{activeDashboard.name}</h2>
+            <p>{t("dashboard.exportedAt")}: {new Date().toLocaleString()}</p>
+            {activeDataset && (
+              <p>
+                {t("dashboard.dataset")}: {activeDataset.identity.name} · {activeDataset.revision.rowCount}{" "}
+                {t("dashboard.rows")} · {t("dashboard.revision")} {activeDataset.revision.revision}
+              </p>
+            )}
+            <p>
+              {t("dashboard.filters")}: {activeFilterSummaries.length > 0 ? activeFilterSummaries.join(" · ") : t("dashboard.noActiveFilters")}
+            </p>
+            <p>{t("dashboard.sessionOnlyNote")}</p>
+            {activeDashboard.cards.some((card) => card.provenance.engine || card.provenance.datasetName) && (
+              <p>
+                {t("dashboard.provenance")}:{" "}
+                {[...new Set(activeDashboard.cards.map((card) =>
+                  [card.provenance.datasetName, card.provenance.engine, card.provenance.question].filter(Boolean).join(" · ")
+                ).filter(Boolean))].join(" | ")}
+              </p>
+            )}
+          </section>
+        )}
 
         {!activeDashboard ? (
           <section className="clay p-8 flex flex-col items-center text-center gap-3">
@@ -530,7 +643,9 @@ export default function DashboardPage() {
               </section>
             ) : (
               <section
-                className="grid grid-cols-1 lg:grid-cols-6 gap-4 items-start"
+                ref={exportRootRef}
+                data-dashboard-export-root
+                className="grid grid-cols-1 lg:grid-cols-6 gap-4 items-start print:grid-cols-2 print:gap-3"
                 aria-label={t("dashboard.cards")}
               >
                 {activeDashboard.cards.map((card, index) => (
@@ -543,6 +658,7 @@ export default function DashboardPage() {
                     index={index}
                     total={activeDashboard.cards.length}
                     presentationMode={presentationMode}
+                    printMode={printMode}
                     onMove={handleMoveCard}
                     onRemove={handleRemoveCard}
                     onUpdate={handleUpdateCard}

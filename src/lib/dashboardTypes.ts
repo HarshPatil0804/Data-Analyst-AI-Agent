@@ -170,6 +170,56 @@ export interface AnalyticalProvenance {
   createdAt: number;
 }
 
+export type ComparisonPreset =
+  | "previous-month"
+  | "previous-quarter"
+  | "previous-year"
+  | "equivalent"
+  | "custom";
+
+export interface KpiComparisonConfig {
+  dateColumn: string;
+  preset: ComparisonPreset;
+  /** UTC date-only YYYY-MM-DD, inclusive. */
+  currentStart: string;
+  currentEnd: string;
+  /** Required only for the custom preset; UTC date-only, inclusive. */
+  previousStart?: string;
+  previousEnd?: string;
+}
+
+export interface KpiTargetConfig {
+  value: number;
+  direction: "higher-better" | "lower-better";
+}
+
+export interface ComparisonResult {
+  dateColumn: string;
+  currentStart: string;
+  currentEnd: string;
+  previousStart: string;
+  previousEnd: string;
+  currentValue: number | null;
+  previousValue: number | null;
+  absoluteChange: number | null;
+  percentChange: number | null;
+  /** Only set for percent-formatted metrics; percentage points, not percent change. */
+  percentagePointChange: number | null;
+  percentMetric: boolean;
+  currentRowCount: number;
+  previousRowCount: number;
+}
+
+export interface TargetResult {
+  target: number;
+  direction: "higher-better" | "lower-better";
+  actual: number | null;
+  difference: number | null;
+  /** actual / target * 100; null when the target is zero or negative. */
+  percentOfTarget: number | null;
+  met: boolean | null;
+}
+
 export interface DashboardCard {
   id: string;
   title: string;
@@ -181,6 +231,8 @@ export interface DashboardCard {
   provenance: AnalyticalProvenance;
   snapshotResult: QueryResult | null;
   metric?: MetricDefinition;
+  comparison?: KpiComparisonConfig;
+  target?: KpiTargetConfig;
   geo?: DashboardGeoConfig;
   drill?: {
     kind: "date" | "category";
