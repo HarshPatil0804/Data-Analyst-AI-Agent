@@ -1,13 +1,17 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AskStage, ConversationTurn } from "../hooks/useAskQuestion";
 import type { Engine } from "../lib/llm";
 import { PROVIDER_OPTIONS, type ProviderId } from "../lib/providers";
 import { chooseChartType } from "../lib/chartSelection";
 import { ResultTable } from "./ResultTable";
-import { ChartViewer } from "./ChartViewer";
+import { ChartViewer, type ChartPinRequest } from "./ChartViewer";
 import { SpeechPlayer } from "./SpeechPlayer";
 import { stripMarkdownForSpeech } from "../lib/language";
+
+const PinToDashboardDialog = lazy(() =>
+  import("./PinToDashboardDialog").then((module) => ({ default: module.PinToDashboardDialog }))
+);
 
 interface AnswerCardProps {
   turn: ConversationTurn;
@@ -55,6 +59,8 @@ export function AnswerCard({
   const { stage, question, sql, engine, provider, result, narrative, statsSummary, error, attemptsUsed, summary } = turn;
   const explanation = turn.explanation ?? null;
   const [copied, setCopied] = useState(false);
+  const [pinRequest, setPinRequest] = useState<ChartPinRequest | null>(null);
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
   const speechText = useMemo(() => {
     const parts = [summary, explanation, narrative].filter((part): part is string => Boolean(part));
     const combined = stripMarkdownForSpeech(parts.join(". "));
@@ -103,6 +109,17 @@ export function AnswerCard({
   }
 
   const displayedResult = displayResult ?? result;
+
+  function handlePinTable() {
+    if (!result) return;
+    setPinRequest({
+      chart: { type: "none", title: t("dashboard.tableTitle") },
+      result,
+      activeType: "table",
+      xAxis: "",
+      yAxis: "",
+    });
+  }
 
   return (
     <div className="turn-enter flex gap-3 w-full">
@@ -204,14 +221,32 @@ export function AnswerCard({
           </div>
         )}
 
+        {pinNotice && (
+          <p className="mb-2 text-xs text-green-700 dark:text-green-300" role="status">
+            {pinNotice}
+          </p>
+        )}
+
         {/* Visual Chart Section (ECharts Smart Charting) */}
         {result && (
-          <ChartViewer
-            chart={turn.chart}
-            result={displayedResult ?? result}
-            explanation={turn.explanation}
-            chartTypeOverride={turn.displayOverride?.chartType ?? null}
-          />
+          <>
+            <ChartViewer
+              chart={turn.chart}
+              result={displayedResult ?? result}
+              explanation={turn.explanation}
+              chartTypeOverride={turn.displayOverride?.chartType ?? null}
+              onPinToDashboard={setPinRequest}
+            />
+            <div className="flex justify-end mb-4 -mt-2">
+              <button
+                type="button"
+                onClick={handlePinTable}
+                className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+              >
+                📌 {t("dashboard.pinTable")}
+              </button>
+            </div>
+          </>
         )}
 
         {/* Collapsible Progressive Reveal Query Code Section */}
@@ -241,6 +276,21 @@ export function AnswerCard({
           <p className="mt-3 text-sm text-[var(--color-text-muted)] italic leading-relaxed">{summary}</p>
         )}
       </div>
+
+      {pinRequest && (
+        <Suspense fallback={null}>
+          <PinToDashboardDialog
+            request={pinRequest}
+            provenance={{
+              question: turn.question,
+              engine: turn.engine,
+              code: turn.sql,
+            }}
+            onClose={() => setPinRequest(null)}
+            onResult={(message) => setPinNotice(message)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

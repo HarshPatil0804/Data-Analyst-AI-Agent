@@ -8,6 +8,7 @@ import { analyzeGeo, type GeoConfig, type GeoSelection } from "../lib/geoAnalysi
 import { acquireMap, init, geoOptions } from "../lib/geoRenderer";
 import { downloadChartDataUrl } from "../lib/downloadChartPng";
 import { downloadResultAsCsv } from "../lib/downloadCsv";
+import type { DashboardGeoConfig } from "../lib/dashboardTypes";
 
 type Upload = { parsed: ReturnType<typeof parseBoundaries>; property: string; map?: Boundaries };
 const input = "rounded-lg p-1.5 max-w-full bg-[var(--color-surface-muted)]";
@@ -17,26 +18,42 @@ interface Props {
   type: GeoType;
   result: QueryResult;
   dark: boolean;
+  presetGeo?: DashboardGeoConfig;
+  onConfigChange?: (config: DashboardGeoConfig) => void;
+  onPin?: (config: DashboardGeoConfig) => void;
   onSelection?: (event: GeoSelection | null) => void;
   fallback: () => void;
 }
-export default function GeoView({ type, hint, result, dark, fallback, onSelection }: Props) {
+export default function GeoView({
+  type,
+  hint,
+  result,
+  dark,
+  fallback,
+  onSelection,
+  presetGeo,
+  onConfigChange,
+  onPin,
+}: Props) {
   const { t, i18n } = useTranslation();
   const regions = type === "choropleth",
     flow = type === "geoFlow",
     heat = type === "geoHeatmap";
   const [fields, setFields] = useState<GeoFields>(() => {
+    if (presetGeo?.type === type) return { ...presetGeo.fields };
     const f = detectGeo(result);
     if (!regions) delete f.measure;
     if (regions && hint?.xAxis) f.region = hint.xAxis;
     if (regions && hint?.yAxis) f.measure = hint.yAxis;
     return f;
   });
-  const [aggregation, setAggregation] = useState<GeoConfig["aggregation"]>("unique");
-  const [palette, setPalette] = useState<GeoConfig["palette"]>("auto");
-  const [intensity, setIntensity] = useState(18);
+  const [aggregation, setAggregation] = useState<GeoConfig["aggregation"]>(
+    presetGeo?.aggregation ?? "unique"
+  );
+  const [palette, setPalette] = useState<GeoConfig["palette"]>(presetGeo?.palette ?? "auto");
+  const [intensity, setIntensity] = useState(presetGeo?.intensity ?? 18);
   const [upload, setUpload] = useState<Upload>();
-  const [india, setIndia] = useState(false);
+  const [india, setIndia] = useState(presetGeo?.useIndiaAliases ?? false);
   const [error, setError] = useState(false);
   const [manual, setManual] = useState(new Map<string, string>());
   const [selection, setSelection] = useState<GeoSelection | null>(null);
@@ -48,8 +65,10 @@ export default function GeoView({ type, hint, result, dark, fallback, onSelectio
   const [serial] = useState(() => ({ version: 0 }));
   const chart = useRef<ECharts | null>(null),
     container = useRef<HTMLDivElement>(null);
-  const source = upload ? "custom" : regions ? "world" : "land";
-  const map = upload ? upload.map : builtin;
+  const presetMap = presetGeo?.type === type ? presetGeo.sessionGeoJson : undefined;
+  const isCustom = Boolean(upload || presetMap);
+  const source = isCustom ? "custom" : regions ? "world" : "land";
+  const map = upload ? upload.map : presetMap ?? builtin;
   const config = useMemo(
     () => ({ type, fields, aggregation, palette, intensity }),
     [type, fields, aggregation, palette, intensity]
@@ -72,20 +91,71 @@ export default function GeoView({ type, hint, result, dark, fallback, onSelectio
   const index = useMemo(
     () =>
       regions && map
-        ? locationIndex(map, upload ? (india ? "india" : "custom") : "world")
+        ? locationIndex(
+            map,
+            upload || presetMap ? (india ? "india" : "custom") : "world"
+          )
         : new Map<string, Set<string>>(),
-    [regions, map, upload, india]
+    [regions, map, upload, presetMap, india]
   );
   const info = useMemo(
     () => analyzeGeo(result, config, index, manual, !upload),
     [result, config, index, manual, upload]
   );
   const { marks } = info;
+  const currentGeo = useCallback(
+    (): DashboardGeoConfig => ({
+      type,
+      fields: { ...fields },
+      aggregation,
+      palette,
+      intensity,
+      useIndiaAliases: india,
+      ...(upload?.map || presetMap
+        ? {
+            sessionGeoJson: upload?.map ?? presetMap,
+            sessionGeoJsonProperty: upload?.property ?? presetGeo?.sessionGeoJsonProperty,
+          }
+        : {}),
+    }),
+    [type, fields, aggregation, palette, intensity, india, upload, presetMap, presetGeo?.sessionGeoJsonProperty]
+  );
+  const presetKey = useMemo(
+    () =>
+      presetGeo && presetGeo.type === type
+        ? JSON.stringify({
+            type: presetGeo.type,
+            fields: presetGeo.fields,
+            aggregation: presetGeo.aggregation,
+            palette: presetGeo.palette,
+            intensity: presetGeo.intensity,
+            useIndiaAliases: presetGeo.useIndiaAliases ?? false,
+            sessionGeoJsonProperty: presetGeo.sessionGeoJsonProperty ?? null,
+          })
+        : null,
+    [presetGeo, type]
+  );
+  useEffect(() => {
+    if (!onConfigChange) return;
+    const next = currentGeo();
+    if (presetKey !== null && presetKey === JSON.stringify({
+      type: next.type,
+      fields: next.fields,
+      aggregation: next.aggregation,
+      palette: next.palette,
+      intensity: next.intensity,
+      useIndiaAliases: next.useIndiaAliases ?? false,
+      sessionGeoJsonProperty: next.sessionGeoJsonProperty ?? null,
+    })) {
+      return;
+    }
+    onConfigChange(next);
+  }, [currentGeo, onConfigChange, presetKey]);
   const caption = fields.measure ?? (heat ? t("geo.density") : t("chart." + type));
   const mapTitle = [
     caption,
     regions && aggregation !== "unique" && t("geo." + aggregation),
-    upload ? "GeoJSON" : "Natural Earth",
+    isCustom ? "GeoJSON" : "Natural Earth",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -312,13 +382,19 @@ export default function GeoView({ type, hint, result, dark, fallback, onSelectio
           )}
         </div>
       )}
-      {(upload || error) && (
+      {(upload || error || presetMap) && (
         <button
           className={button}
           onClick={() => {
             serial.version++;
             setUpload(undefined);
             setError(false);
+            if (presetMap) {
+              const next = { ...currentGeo() };
+              delete next.sessionGeoJson;
+              delete next.sessionGeoJsonProperty;
+              onConfigChange?.(next);
+            }
             remap();
           }}
         >
@@ -331,7 +407,7 @@ export default function GeoView({ type, hint, result, dark, fallback, onSelectio
         </p>
       )}
       <p>
-        {upload
+        {isCustom
           ? "GeoJSON"
           : regions
             ? "Natural Earth · " + t("geo.coverage")
@@ -478,6 +554,11 @@ export default function GeoView({ type, hint, result, dark, fallback, onSelectio
             >
               {t("tool.downloadCsv")} ({fmt.format(exportRows.length)})
             </button>
+            {onPin && (
+              <button className={button} data-geo-pin onClick={() => onPin(currentGeo())}>
+                {t("answer.pin")}
+              </button>
+            )}
           </div>
         </>
       )}

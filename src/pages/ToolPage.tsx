@@ -22,11 +22,13 @@ import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 import { LanguageSelector } from "../components/LanguageSelector";
 import { useLanguage } from "../contexts/LanguageContext";
+import { useDashboard } from "../contexts/DashboardContext";
 
 export function ToolPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { responseLanguage } = useLanguage();
+  const dashboard = useDashboard();
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [isSampleData, setIsSampleData] = useState(false);
   const csv = useCsvData();
@@ -67,6 +69,7 @@ export function ToolPage() {
     if (!parsed) return;
     // Load the already-parsed normalized dataset into both engines — no
     // format is ever re-read as raw CSV text.
+    dashboard.registerDataset(parsed);
     duckDb.loadTable(parsed);
     // Start warming Pyodide in the background after upload.
     warmUpPyodide(parsed);
@@ -103,6 +106,7 @@ export function ToolPage() {
     setIsSampleData(false);
     csv.reset();
     duckDb.resetTable();
+    dashboard.clearActiveDataset();
     ask.reset();
   }
 

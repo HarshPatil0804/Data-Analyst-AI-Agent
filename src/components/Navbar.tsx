@@ -84,9 +84,21 @@ export function Navbar({ onNavigate, variant }: NavbarProps) {
               {t(link.labelKey)}
             </button>
           ))}
+          <Link
+            to="/dashboard"
+            className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors"
+          >
+            {t("nav.dashboard")}
+          </Link>
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            to="/dashboard"
+            className="sm:hidden text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+          >
+            {t("nav.dashboard")}
+          </Link>
           <LanguageSelector kind="ui" compact />
           <AuthControl />
           <a

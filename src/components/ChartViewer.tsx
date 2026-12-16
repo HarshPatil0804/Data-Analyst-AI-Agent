@@ -12,8 +12,23 @@ import { useTheme } from "../contexts/ThemeContext";
 import { BigNumberDisplay } from "./BigNumberDisplay";
 import { validateChartConfig } from "../lib/chartConfig";
 import { downloadChartDataUrl } from "../lib/downloadChartPng";
+import type { DashboardGeoConfig } from "../lib/dashboardTypes";
 
 export type DisplayChartType = import("../lib/chartTweaks").ChartTypeOverride;
+
+export interface ChartPinRequest {
+  chart: ChartConfig;
+  result: QueryResult;
+  activeType: DisplayChartType;
+  xAxis: string;
+  yAxis: string;
+  geo?: DashboardGeoConfig;
+}
+
+export interface ChartSelection {
+  column: string;
+  name: string;
+}
 
 interface ChartViewerProps {
   chart?: ChartConfig | null;
@@ -21,7 +36,14 @@ interface ChartViewerProps {
   explanation?: string | null;
   /** Natural-language override parsed from a follow-up tweak ("make it a pie chart"). */
   chartTypeOverride?: DisplayChartType | null;
-  onPinToDashboard?: (pinData: { chart: ChartConfig; result: QueryResult }) => void;
+  onPinToDashboard?: (pinData: ChartPinRequest) => void;
+  allowedTypes?: DisplayChartType[];
+  onTypeChange?: (type: DisplayChartType) => void;
+  onSelect?: (selection: ChartSelection | null) => void;
+  geoConfig?: DashboardGeoConfig;
+  onGeoConfigChange?: (config: DashboardGeoConfig) => void;
+  hideTypeSelector?: boolean;
+  hideExport?: boolean;
 }
 
 type GeoModule = typeof import("./GeoView");
@@ -63,6 +85,13 @@ export function ChartViewer({
   explanation,
   chartTypeOverride,
   onPinToDashboard,
+  allowedTypes,
+  onTypeChange,
+  onSelect,
+  geoConfig,
+  onGeoConfigChange,
+  hideTypeSelector = false,
+  hideExport = false,
 }: ChartViewerProps) {
   const { t, i18n } = useTranslation();
   const { theme } = useTheme();
@@ -104,7 +133,10 @@ export function ChartViewer({
     manualType && manualType.base === initialType && manualType.result === result
       ? manualType.type
       : initialType;
-  const setActiveType = (type: DisplayChartType) => setManualType({ base: initialType, type, result });
+  const setActiveType = (type: DisplayChartType) => {
+    setManualType({ base: initialType, type, result });
+    onTypeChange?.(type);
+  };
 
   const { xAxisKey, yAxisKey } = useMemo(() => {
     const cols = result.columns;
@@ -243,6 +275,14 @@ export function ChartViewer({
         if (cancelled || !el.isConnected) return;
         instance = init(el, isDark ? "dark" : undefined, { renderer: "canvas" });
         instance.setOption(echartsOption, true);
+        if (onSelect) {
+          instance.on("click", (event) => {
+            const name = (event as { name?: unknown }).name;
+            if (name !== undefined && name !== null && String(name) !== "") {
+              onSelect({ column: xAxisKey, name: String(name) });
+            }
+          });
+        }
         observer = new ResizeObserver(() => {
           if (cancelled || !instance || !el.isConnected || !el.clientWidth || !el.clientHeight) return;
           if (el.clientWidth === instance.getWidth() && el.clientHeight === instance.getHeight()) return;
@@ -265,7 +305,7 @@ export function ChartViewer({
       cancelled = true;
       dispose();
     };
-  }, [echartsOption, activeType, isDark]);
+  }, [echartsOption, activeType, isDark, onSelect, xAxisKey]);
 
   function handleExportPng() {
     const instance = chartRef.current;
@@ -278,24 +318,39 @@ export function ChartViewer({
     downloadChartDataUrl(dataUrl, `${measureKey}_by_${xAxisKey}`);
   }
 
+  function pinPayload(geo?: DashboardGeoConfig): ChartPinRequest {
+    const fallbackType = activeType === "table" ? "none" : activeType;
+    return {
+      chart: {
+        type: fallbackType,
+        title: safeChart?.title || t("chart." + activeType),
+        xAxis: geo?.fields.region ?? xAxisKey,
+        yAxis: geo?.fields.measure ?? yAxisKey,
+      },
+      result,
+      activeType,
+      xAxis: geo?.fields.region ?? xAxisKey,
+      yAxis: geo?.fields.measure ?? yAxisKey,
+      ...(geo ? { geo } : {}),
+    };
+  }
+
   function handlePin() {
     setIsPinned(true);
-    if (onPinToDashboard) {
-      const fallbackType = activeType === "table" ? "none" : activeType;
-      onPinToDashboard({
-        chart: {
-          type: fallbackType,
-          title: safeChart?.title || t("chart." + activeType),
-          xAxis: xAxisKey,
-          yAxis: yAxisKey,
-        },
-        result,
-      });
-    }
+    onPinToDashboard?.(pinPayload());
     setTimeout(() => setIsPinned(false), 2500);
   }
 
-  const chartTypes = [...Object.keys(registry), "kpi", "table"] as DisplayChartType[];
+  function handleGeoPin(geo: DashboardGeoConfig) {
+    setIsPinned(true);
+    onPinToDashboard?.(pinPayload(geo));
+    setTimeout(() => setIsPinned(false), 2500);
+  }
+
+  const allTypes = [...Object.keys(registry), "kpi", "table"] as DisplayChartType[];
+  const chartTypes = allowedTypes
+    ? allTypes.filter((type) => allowedTypes.includes(type) || type === activeType)
+    : allTypes;
 
   return (
     <div className="clay p-5 mb-4 flex flex-col gap-4">
@@ -307,6 +362,7 @@ export function ChartViewer({
 
         <div className="flex items-center gap-2 flex-wrap">
           <select
+            hidden={hideTypeSelector}
             aria-label={t("viz.select")}
             value={activeType}
             className="max-w-full rounded-xl p-2 text-sm bg-[var(--color-surface-muted)] text-[var(--color-text)]"
@@ -334,7 +390,7 @@ export function ChartViewer({
             ))}
           </select>
 
-          {echartsOption && activeType !== "table" && activeType !== "kpi" && (
+          {!hideExport && echartsOption && activeType !== "table" && activeType !== "kpi" && (
             <button
               disabled={!ready}
               onClick={handleExportPng}
@@ -346,7 +402,7 @@ export function ChartViewer({
             </button>
           )}
 
-          {onPinToDashboard && (
+          {onPinToDashboard && !isGeo(activeType) && (
             <button
               onClick={handlePin}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl clay clay-pressable transition-all ${
@@ -391,6 +447,20 @@ export function ChartViewer({
           result={result}
           type={activeType}
           dark={isDark}
+          presetGeo={geoConfig}
+          onConfigChange={onGeoConfigChange}
+          onPin={onPinToDashboard ? handleGeoPin : undefined}
+          onSelection={(selection) => {
+            if (!onSelect) return;
+            if (!selection) {
+              onSelect(null);
+              return;
+            }
+            onSelect({
+              column: geoConfig?.fields.region ?? xAxisKey,
+              name: selection.name,
+            });
+          }}
           fallback={() => setActiveType("table")}
         />
       ) : activeType === "kpi" ? (
