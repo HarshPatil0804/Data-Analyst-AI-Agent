@@ -1,6 +1,6 @@
 # Phase 1 implementation report
 
-**Milestone C — PASS. Milestone D — CONDITIONAL PASS. Milestone E — CONDITIONAL PASS for tested scope. Phase 1 — FAIL for release pending final integration and the remaining release conditions.**
+**Milestone C — PASS. Milestone D — CONDITIONAL PASS. Milestone E — CONDITIONAL PASS for tested scope. Phase 1 final (F1–F6) — local implementation/browser verification PASS; production release BLOCKED/not cleared (verified local release candidate).**
 
 Branch feature/phase-1-multilingual-voice-bi. Milestone A c14aa69 provides language preferences and localized resources for English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali, Kannada, Malayalam, Punjabi, Spanish and French. Milestone B and verified starting HEAD 2ce493900f0ca369bc08c02fe11849a092e33781 adds consent-gated recognition and locale-aware playback. Browser support and installed voices vary. No real audio verification this run.
 
@@ -109,6 +109,57 @@ Implementation commits `2ac036c` (typed analytics, provenance, state and import/
 
 Milestone E adds typed dashboard architecture, analytical provenance and dataset revisions, a lazy `/dashboard` workspace, pinning for charts/KPIs/tables/maps, typed categorical/numeric/date/missing/geographic/Top N filters, genuine local cross-filtering, date and category drill-down, memory-only privacy, safe configuration import/export, and localized dashboard resources for all twelve languages. Unsupported analytic shapes become static snapshots with explicit reasons; no generated SQL/Python is rewritten. Carried limitations: no dashboard-level combined image export or automated PDF verification, no previous-period/target KPI comparisons, no geographic drill-down (boundary assets absent), non-native translation review, and no live provider, production Supabase, real microphone/speaker or long-duration leak testing. See the [Milestone E verification report](MILESTONE_E_VERIFICATION.md) for architecture, accuracy fixture results, browser evidence, benchmarks, bundle measurements, file inventory and limitations.
 
-## Remaining Phase 1 work
+## Phase 1 final completion (F1–F6), 16 December 2026
 
-Milestone E implementation has landed locally on the feature branch. Phase 1 is still not release-ready. Carry forward the unresolved conditions: Supabase cross-user isolation verification, history clear-all verification in a safe environment, approved live-provider smoke testing, distributed Upstash rate limiting, project license decision, sample dataset redistribution rights, geographic boundary compliance, real microphone and speaker verification, native-speaker translation review, comprehensive final Phase 1 integration testing, and final README publication review (a basic feature overview update for dashboards was made in E).
+Starting HEAD: `2b337cc178fe3c5af0e196431953fff6b0633761`. The working tree kept the user's edits to `.gitignore`, `index.html` and `src/components/LanguageSelector.tsx`; these remain uncommitted and excluded from all F1–F6 commits.
+
+- F1 implementation commit **`9f6716ff30b203711b5b5e807760d4420799c59d`**: combined dashboard PNG export, printable A4 landscape layout/browser print-to-PDF with print summary and light chart rendering, previous-period KPI comparison, optional KPI targets, stale-card removal, 51 new keys across all 12 locales, and 10 new tests.
+- QA/audit commit **`dbfc7949535f69198d2d6f32bb7a2acb8c0a8f39`**: `eval/chart-browser/final-dashboard.mjs`, `eval/security/static-audit.mjs`, `eval/security/supabase-isolation.mjs`, `eval/security/license-inventory.mjs`, `docs/LICENSING_INVENTORY.md`.
+- Documentation commit follows `dbfc794` (README, this report, `docs/PHASE_1_FINAL_VERIFICATION.md`, `docs/RELEASE_READINESS_CHECKLIST.md`, `docs/MANUAL_VERIFICATION_CHECKLIST.md`).
+
+### Final verification results
+
+| Check | Actual result |
+|---|---|
+| `npm test` | 462 passed / 43 files (all 452 prior tests preserved; 10 new KPI comparison/target/persistence tests). |
+| `npm run typecheck` | Passed, 0 errors. |
+| `npm run lint` | 0 errors, 11 pre-existing warnings. |
+| `npm run build` | Passed. Entry 497.01 kB / 159.59 kB gzip (from 490.18 / 157.55); dashboard chunk 65.89 kB / 16.71 kB gzip (from 46.26 / 11.53). No new dependency. |
+| `npm audit` / `npm audit --omit=dev` | Both 0 vulnerabilities. |
+| `node eval/security/static-audit.mjs` | 30/30 static checks passed. |
+| `node eval/chart-browser/run.mjs` (+ `geo`, `engines`) | All pass; real DuckDB-WASM/Pyodide agreement; only `cdn.jsdelivr.net` external. |
+| `node eval/chart-browser/dashboard.mjs` | Pass (7-card workflow, filters, cross-filter, drill, export/import, responsive/theme/Hindi, replacement, privacy). |
+| `node eval/chart-browser/final-dashboard.mjs` | Pass: April revenue 600 vs 2,100 → −1,500 / −71.429%; margin 33.3% vs 35.2% → −1.905 pp and −5.405%; target 6,000 → −100 / 98.333% / not met; combined PNG 710,311 bytes 2400×4709 in 644 ms (visually inspected); print PDF 222,592 bytes with title/dataset/active filter summary and hidden controls; 6 stale cards cleared explicitly after replacement; no raw rows in mocked API/localStorage; export made no network requests. |
+| `node eval/chart-browser/benchmark.mjs` | Pass: 1k/10k/100k rows × 4/8/12 cards; initial render 63–926 ms, filter 41–355 ms, peak heap up to 142.6 MB. |
+
+### Classification of F1–F6 requirements
+
+| Unit / requirement | Classification | Basis |
+|---|---|---|
+| F1 combined dashboard image export | PASS | PNG bytes/dimensions verified; visually inspected charts, geo map, KPIs, comparison/target, table, title/filter/provenance, Unicode; dark theme uses theme vars but not separately visually inspected; table documented 20×12 cap with note. |
+| F1 printable dashboard / print-to-PDF | PASS (browser print-to-PDF) | Print media DOM + valid PDF bytes verified; no direct PDF download is claimed. Page-by-page PDF viewer review is a manual check. |
+| F1 previous-period KPI comparison | PASS | Unit tests + browser: UTC date-only presets/custom, non-date filters preserved, missing/empty/zero/negative/truncated guards, percent vs percentage-point distinction. |
+| F1 target-based KPI comparison | PASS | Unit + browser: explicit numeric target/direction, difference, percent-of-target (null for ≤0 target), validation, import/export, memory-only. |
+| F2 analytical accuracy audit | PASS | Existing 462-test suite + independent fixture expectations + browser DuckDB/Pyodide agreement. Known numeric precision limits documented. |
+| F2 dashboard accuracy/cross-filtering | PASS | Dashboard QA + final QA using genuine local recomputation; filters, cross-filter, drill, stale, import validation verified. |
+| F2 complete workflow / SQL + Python paths | CONDITIONAL PASS | Upload→ask→execute→visualize→pin→filter→drill→export→replace verified in browser with mocked LLM routes; SQL/DuckDB and Python/Pyodide engine agreement verified. Live-provider workflow unverified. |
+| F3 security audit | CONDITIONAL PASS | 30/30 static checks, dependency audits, safe import/export and CSP checks pass. Live external security services unverified. |
+| F3 Supabase isolation/history clear-all | BLOCKED (static PASS) | Policies scoped to `auth.uid() = user_id`, no update policy, clear-all scoped; reproducible script prepared; no isolated project available, not run. |
+| F3 distributed Upstash rate limiting | BLOCKED (static/mock PASS) | Sliding window, shared 20/60 s budget, IP identity and bounded fallback inspected/tested; no real Redis/distributed run. |
+| F3 live LLM provider readiness | CONDITIONAL PASS / live BLOCKED | Five providers mock-tested for parsing/errors/fallback; live smoke procedure documented; no live calls made. |
+| F3 privacy verification | PASS for tested scope | Network hosts, API payloads, localStorage, export/print no-network, opt-out/consent tests; real microphone and live history unverified. |
+| F4 performance benchmarks | PASS | 1k/10k/100k × 4/8/12 tables; export 644 ms for 6-card dashboard; bundle measured against baseline. 100k-row export and long soak not benchmarked. |
+| F4 extended memory/lifecycle | CONDITIONAL PASS | Repeated toggles/switches, mock lifecycle cleanup, finite QA sessions with heap peaks; long-duration leak freedom not claimed. |
+| F4 multilingual 12 languages | CONDITIONAL PASS | All keys valid/present in 12 locales; controls and formatting tests pass; native-speaker review not done. |
+| F4 voice verification | CONDITIONAL PASS (manual BLOCKED) | Consent/cancel/unsupported/language/playback controls mock-tested; real microphone/speaker not activated; checklist provided. |
+| F4 accessibility/UX | CONDITIONAL PASS | Labels/roles/focus/responsive checks pass from existing + final QA; no formal screen-reader/contrast audit. |
+| F5 geographic licensing/coverage | CONDITIONAL PASS | 169 features; 8 excluded entities absent; no new geometry/drill-down; compliance and notices require user confirmation. |
+| F5 licensing audit | CONDITIONAL PASS / decision BLOCKED | Inventory generated; root LICENSE absent while MIT declared; sample/brand/geo rights need approval; no license added. |
+| F5 README/release docs | PASS | README and reports updated with verified features, env names, privacy/security, limitations and licensing status. |
+| F6 final release verification | CONDITIONAL PASS (production BLOCKED) | All local checks and QA executed; external/live/legal/manual gates remain explicitly listed. |
+
+### Release verdict and user actions
+
+**Local release candidate: CONDITIONAL PASS. Production release: BLOCKED.** Local implementation and tested-scope verification pass, but production cannot be marked PASS while Supabase live isolation, distributed rate limiting, legal/licensing decisions and real hardware/manual verification remain open.
+
+Required user actions are consolidated in `docs/PHASE_1_FINAL_VERIFICATION.md`, `docs/RELEASE_READINESS_CHECKLIST.md` and `docs/MANUAL_VERIFICATION_CHECKLIST.md`: decide root LICENSE; confirm sample/geo/asset rights; run guarded Supabase isolation script in an isolated synthetic project; verify Upstash in an isolated authorized environment; authorize minimal live provider smoke tests (env var names only); complete real microphone/speaker, PDF viewer, screen-reader and native-speaker checks; then approve any push/merge/deploy.

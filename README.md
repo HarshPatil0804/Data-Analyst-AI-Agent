@@ -67,20 +67,21 @@ Screenshot assets are not currently checked in; see `docs/screenshots/README.md`
 | **5-Provider Failover Chain** | Supports Groq, Gemini, Mistral, Cerebras, and Cohere. If one provider hits a rate limit, requests automatically cascade to the next available provider. |
 | **Validation Layer** | Prevents prompt failures, schema hallucinations, and non-SELECT statements before code reaches the execution engines. |
 | **Self-Correction Retry Loop** | Feeds runtime or validation errors directly back into the LLM context to automatically fix syntax and logic errors. |
-| **Comprehensive Test Suite** | 450+ unit and integration tests covering parsing, normalization, safety validation, chart and geographic validation, dashboard calculations, failover logic, retry cycles, and API request validation. |
+| **Comprehensive Test Suite** | 462 unit and integration tests across 43 files covering parsing, normalization, safety validation, chart and geographic validation, dashboard calculations, KPI comparisons/targets, failover logic, retry cycles, and API request validation. Browser QA suites are separate (`eval/chart-browser/`). |
 
 ## Feature Overview
 
 - **Multi-Format Ingestion**: Upload CSV, Excel (`.xlsx`, `.xls`), and JSON files, or use the pre-packaged 1,440-row demo dataset.
 - **Smart Routing**: Routes plain-English questions to DuckDB SQL, Python/pandas, statistical narrative insights, or instant meta-analysis.
 - **Interactive Visualizations**: 28 canvas chart families plus four geographic views (choropleth, bubble, heatmap and flow) powered by Apache ECharts 6.1.0, with KPI cards and full table views always available.
-- **Session Dashboards**: Pin charts, maps, KPIs and tables to a responsive `/dashboard` workspace; apply typed filters, click chart marks to cross-filter compatible cards, drill down on dates or categories, and export PNG/CSV/config or print to PDF. Dashboards stay in browser-tab memory only and configuration export excludes dataset rows and snapshots by default.
+- **Session Dashboards**: Pin charts, maps, KPIs and tables to a responsive `/dashboard` workspace; apply typed filters, click chart marks to cross-filter compatible cards, and drill down on dates or categories. KPI cards support previous-period comparison (UTC date-only ranges; previous month/quarter/year, equivalent preceding range or custom range; absolute, percent and percentage-point changes) and optional user-entered targets with explicit higher-is-better/lower-is-better direction. Dashboards stay in browser-tab memory only; configuration export excludes dataset rows and snapshots by default.
+- **Dashboard Exports**: Export the active dashboard as one combined PNG (charts, geographic maps, KPI/comparison/target panels, tables capped at 20 rows × 12 columns with a truncation note, title, active filters and provenance; light/dark theme aware), per-card PNG/CSV, or configuration JSON. **Print / PDF** opens browser-native print-to-PDF with a verified A4 landscape print layout, summary/provenance and light chart rendering; the app does not generate a direct PDF download.
 - **Natural Language Chart Adjustments**: Prompt adjustments like *"change to bar chart"* or *"sort descending"* update visualizations immediately client-side.
 - **Multilingual Interface and Voice**: Twelve UI languages with localized controls and chart labels, plus consent-gated speech input and locale-aware playback where the browser supports it.
 - **Multi-Turn Memory**: Follow up seamlessly on previous queries (e.g., *"now group that by country"*).
 - **Session Cache**: Immediate responses for repeated or sample questions without unnecessary API consumption.
 - **Dev Mode & Code Inspection**: Inspect and copy the exact generated SQL or Python code behind every answer.
-- **Export Capabilities**: Export rendered charts as PNG images (from the active ECharts canvas), download result tables as CSV, or generate comprehensive Markdown conversation summaries.
+- **Export Capabilities**: Export rendered charts as PNG images (from the active ECharts canvas), download result tables as CSV, copy or download Markdown conversation summaries, or export dashboard-level PNG/CSV/config and browser print-to-PDF.
 - **Optional Google Authentication & History**: Persist conversations securely with Supabase OAuth and Row-Level Security (RLS).
 - **API Rate Limiting**: Upstash Redis when configured, with an in-memory per-instance fallback in production.
 
@@ -129,9 +130,50 @@ npm run build       # Production build
 
 Runs comprehensive tests covering file parsers, normalization, SQL/Python validators, chart validation, failover chains, API request validation, and execution retries. CI runs tests, typecheck, lint, build, and `npm audit --omit=dev` without real provider keys.
 
+### Browser QA, benchmarks and static audits
+
+Playwright is installed only in ignored `tmp/c-qa` (see Phase 1 reports). With Chrome installed (or `CHROME_PATH` set):
+
+```bash
+node eval/chart-browser/run.mjs          # chart families, exports, mocked voice/lifecycle
+node eval/chart-browser/run.mjs geo      # four geographic views and local GeoJSON import
+node eval/chart-browser/run.mjs engines  # real DuckDB-WASM + Pyodide agreement
+node eval/chart-browser/dashboard.mjs    # full dashboard workflow with mocked /api routes
+node eval/chart-browser/final-dashboard.mjs  # combined PNG, print PDF, comparisons, targets, stale clearing, privacy
+node eval/chart-browser/benchmark.mjs    # 1k/10k/100k rows × 4/8/12 cards
+node eval/security/static-audit.mjs      # static security/configuration checks
+```
+
+QA suites mock all LLM API routes and make no live provider calls. The only external runtime host observed during browser QA is `cdn.jsdelivr.net` (DuckDB/Pyodide WASM assets). `eval/security/supabase-isolation.mjs` is a guarded synthetic-account script for an isolated Supabase project only; it is not run against production.
+
+## Environment variable names
+
+- Required for AI: `GROQ_API_KEY` (or one/more of `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `CEREBRAS_API_KEY`, `COHERE_API_KEY`; provider cascade is automatic).
+- Optional distributed rate limiting: `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Without them, production uses a per-instance in-memory limiter.
+- Optional auth/history: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (anon key only; never a service-role key in a `VITE_*` variable).
+
+Never commit real credentials or `.env.local`.
+
+## Verified status, limitations and licensing
+
+Phase 1 final verification on 16 December 2026: **462 tests / 43 files pass**, typecheck passes, lint has 0 errors and 11 pre-existing warnings, production build passes (initial JS 497.01 kB / 159.59 kB gzip; dashboard chunk 65.89 kB / 16.71 kB gzip), both npm audits report 0 vulnerabilities, all browser QA suites and benchmarks pass. See [docs/PHASE_1_FINAL_VERIFICATION.md](docs/PHASE_1_FINAL_VERIFICATION.md), [docs/RELEASE_READINESS_CHECKLIST.md](docs/RELEASE_READINESS_CHECKLIST.md) and [docs/MANUAL_VERIFICATION_CHECKLIST.md](docs/MANUAL_VERIFICATION_CHECKLIST.md).
+
+This is a **verified local release candidate, not a production-cleared release**. Remaining gates require user action:
+
+- Live Supabase cross-user isolation/history clear-all is not verified (static policy inspection only; isolated test script provided).
+- Distributed Upstash consistency/outage behaviour is not verified against a real Redis instance; mocked/in-memory tests and static checks only.
+- Live LLM provider smoke tests were not run; provider behaviour is mock-tested. Check provider quotas/costs before authorized testing.
+- Real microphone/speaker checks and native-speaker translation review are not done. Voice controls use browser Web Speech APIs with consent gating; availability varies by browser/installed voices.
+- Combined PNG export caps tables at 20 rows × 12 columns and supports active-dashboard layouts up to 16,000 px canvas dimensions. Print/PDF is browser print-to-PDF, not a generated PDF file.
+- KPI comparisons cover metric cards only with UTC date-only ranges (no fiscal calendars or timezone conversion). Targets are user-entered only; percent targets use percentage points.
+- Geographic built-in country layer has 169 features and excludes India, Pakistan, China, Nepal, Bhutan, Myanmar, Bangladesh and Afghanistan. No geographic drill-down or unverified boundaries are included. Coordinate maps, local GeoJSON import and documented matching remain available. See [docs/GEOGRAPHIC_DATA_SOURCES.md](docs/GEOGRAPHIC_DATA_SOURCES.md).
+- **Licensing:** `package.json` declares MIT, but no root `LICENSE` file exists; no license was added without approval. Dependency licenses are inventoried in [docs/LICENSING_INVENTORY.md](docs/LICENSING_INVENTORY.md) (including MPL-2.0 and Apache-2.0 components). Sample dataset/fixture redistribution rights, geographic asset notices and brand SVG ownership need owner confirmation before public redistribution.
+
 ## Deployment
+
+Do not deploy until the release gates in `docs/RELEASE_READINESS_CHECKLIST.md` are closed. When approved:
 
 1. Push your repository to GitHub.
 2. Import the project into [Vercel](https://vercel.com).
-3. Set your environment variables (`GROQ_API_KEY`, etc.) in **Project Settings → Environment Variables**.
-4. Deploy!
+3. Set your environment variables (names above) in **Project Settings → Environment Variables**.
+4. Confirm external service, licensing and manual hardware/translation gates, then deploy with explicit approval.
