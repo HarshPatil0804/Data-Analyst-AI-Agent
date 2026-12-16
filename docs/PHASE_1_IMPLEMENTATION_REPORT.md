@@ -1,6 +1,6 @@
 # Phase 1 implementation report
 
-**Milestone C — PASS. Milestone D — CONDITIONAL PASS. Phase 1 — FAIL for release pending Milestone E, final integration and the remaining release conditions.**
+**Milestone C — PASS. Milestone D — CONDITIONAL PASS. Milestone E — CONDITIONAL PASS for tested scope. Phase 1 — FAIL for release pending final integration and the remaining release conditions.**
 
 Branch feature/phase-1-multilingual-voice-bi. Milestone A c14aa69 provides language preferences and localized resources for English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali, Kannada, Malayalam, Punjabi, Spanish and French. Milestone B and verified starting HEAD 2ce493900f0ca369bc08c02fe11849a092e33781 adds consent-gated recognition and locale-aware playback. Browser support and installed voices vary. No real audio verification this run.
 
@@ -101,6 +101,14 @@ The [geographic source audit](GEOGRAPHIC_DATA_SOURCES.md) documents the public-d
 - src/lib/{geoLand,geoWorld}.json and src/i18n/locales/{bn,en,es,fr,gu,hi,kn,ml,mr,pa,ta,te}.json
 - eval/chart-browser/{demo.jsx,geo.mjs,run.mjs} and docs/{GEOGRAPHIC_DATA_SOURCES,MILESTONE_D_VERIFICATION,PHASE_1_IMPLEMENTATION_REPORT}.md
 
+## Milestone E verification, 16 December 2026
+
+Implementation commits `2ac036c` (typed analytics, provenance, state and import/export) and `7d029af` (dashboard workspace, pinning, filters, cross-filtering, drill-down, geographic state, localization, browser QA and benchmark harnesses) follow Milestone D documentation `0c096c3f07731e571089c89b6f5d8a54043cd3b8`. The working tree retained the user's edits to `.gitignore`, `index.html` and `src/components/LanguageSelector.tsx`; all three were excluded from E commits.
+
+**CONDITIONAL PASS for tested scope.** Chrome verified upload → ask → local DuckDB-WASM execution → render → pin → dashboard filters → cross-filtering → drill-down → export/import → responsive/theme/localization → dataset replacement using seven pinned cards and mocked LLM routes. Tests increased from baseline 417/38 files to **452/42 files**. TypeScript passed, lint returned 0 errors and 11 pre-existing warnings, build passed, and both audits reported zero vulnerabilities. Initial JS is 490.18 kB (157.55 gzip) from 459.91 kB (148.41 gzip); dashboard page (46.26 kB / 11.53 gzip) and pin dialog (6.76 kB / 1.93 gzip) are lazy chunks. No dependency changes and zero additional mandatory operating costs.
+
+Milestone E adds typed dashboard architecture, analytical provenance and dataset revisions, a lazy `/dashboard` workspace, pinning for charts/KPIs/tables/maps, typed categorical/numeric/date/missing/geographic/Top N filters, genuine local cross-filtering, date and category drill-down, memory-only privacy, safe configuration import/export, and localized dashboard resources for all twelve languages. Unsupported analytic shapes become static snapshots with explicit reasons; no generated SQL/Python is rewritten. Carried limitations: no dashboard-level combined image export or automated PDF verification, no previous-period/target KPI comparisons, no geographic drill-down (boundary assets absent), non-native translation review, and no live provider, production Supabase, real microphone/speaker or long-duration leak testing. See the [Milestone E verification report](MILESTONE_E_VERIFICATION.md) for architecture, accuracy fixture results, browser evidence, benchmarks, bundle measurements, file inventory and limitations.
+
 ## Remaining Phase 1 work
 
-Milestone E has not started. Dashboard pinning remains hidden. The next implementation task is a dataset-scoped dashboard workspace with typed selection handling and accurate recomputation. Final integration, broader privacy checks and README updates remain open. Carry forward Phase 0 conditions for Supabase isolation and history clear-all, approved live provider tests, distributed Upstash rate limiting, project license and sample redistribution rights.
+Milestone E implementation has landed locally on the feature branch. Phase 1 is still not release-ready. Carry forward the unresolved conditions: Supabase cross-user isolation verification, history clear-all verification in a safe environment, approved live-provider smoke testing, distributed Upstash rate limiting, project license decision, sample dataset redistribution rights, geographic boundary compliance, real microphone and speaker verification, native-speaker translation review, comprehensive final Phase 1 integration testing, and final README publication review (a basic feature overview update for dashboards was made in E).

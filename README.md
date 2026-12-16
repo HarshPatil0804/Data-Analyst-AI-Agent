@@ -67,14 +67,16 @@ Screenshot assets are not currently checked in; see `docs/screenshots/README.md`
 | **5-Provider Failover Chain** | Supports Groq, Gemini, Mistral, Cerebras, and Cohere. If one provider hits a rate limit, requests automatically cascade to the next available provider. |
 | **Validation Layer** | Prevents prompt failures, schema hallucinations, and non-SELECT statements before code reaches the execution engines. |
 | **Self-Correction Retry Loop** | Feeds runtime or validation errors directly back into the LLM context to automatically fix syntax and logic errors. |
-| **Comprehensive Test Suite** | 290+ unit and integration tests covering parsing, normalization, safety validation, chart validation, failover logic, retry cycles, and API request validation. |
+| **Comprehensive Test Suite** | 450+ unit and integration tests covering parsing, normalization, safety validation, chart and geographic validation, dashboard calculations, failover logic, retry cycles, and API request validation. |
 
 ## Feature Overview
 
 - **Multi-Format Ingestion**: Upload CSV, Excel (`.xlsx`, `.xls`), and JSON files, or use the pre-packaged 1,440-row demo dataset.
 - **Smart Routing**: Routes plain-English questions to DuckDB SQL, Python/pandas, statistical narrative insights, or instant meta-analysis.
-- **Interactive Visualizations**: Automatic selection of pie, bar, line, scatter, and KPI metrics powered by ECharts, with full table views always available.
+- **Interactive Visualizations**: 28 canvas chart families plus four geographic views (choropleth, bubble, heatmap and flow) powered by Apache ECharts 6.1.0, with KPI cards and full table views always available.
+- **Session Dashboards**: Pin charts, maps, KPIs and tables to a responsive `/dashboard` workspace; apply typed filters, click chart marks to cross-filter compatible cards, drill down on dates or categories, and export PNG/CSV/config or print to PDF. Dashboards stay in browser-tab memory only and configuration export excludes dataset rows and snapshots by default.
 - **Natural Language Chart Adjustments**: Prompt adjustments like *"change to bar chart"* or *"sort descending"* update visualizations immediately client-side.
+- **Multilingual Interface and Voice**: Twelve UI languages with localized controls and chart labels, plus consent-gated speech input and locale-aware playback where the browser supports it.
 - **Multi-Turn Memory**: Follow up seamlessly on previous queries (e.g., *"now group that by country"*).
 - **Session Cache**: Immediate responses for repeated or sample questions without unnecessary API consumption.
 - **Dev Mode & Code Inspection**: Inspect and copy the exact generated SQL or Python code behind every answer.
