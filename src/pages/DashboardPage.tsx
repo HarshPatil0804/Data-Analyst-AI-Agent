@@ -59,6 +59,9 @@ export default function DashboardPage() {
   const [printMode, setPrintMode] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportRootRef = useRef<HTMLElement | null>(null);
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const { formatValue } = useLanguage();
 
   useEffect(() => {
@@ -71,6 +74,41 @@ export default function DashboardPage() {
       window.removeEventListener("afterprint", after);
     };
   }, []);
+
+  useEffect(() => {
+    if (!confirm) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const timer = window.setTimeout(() => confirmCancelRef.current?.focus(), 0);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setConfirm(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = confirmDialogRef.current;
+      if (!root) return;
+      const items = [...root.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      )].filter((el) => !el.hasAttribute("disabled"));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [confirm]);
 
   const cardsById = useMemo(() => {
     const map = new Map<string, { title: string; index: number }>();
@@ -479,7 +517,7 @@ export default function DashboardPage() {
                         name: activeDashboard.name,
                       })
                     }
-                    className="clay clay-pressable px-2.5 py-1.5 text-xs text-red-600 dark:text-red-300"
+                    className="clay clay-pressable px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300"
                   >
                     {t("dashboard.delete")}
                   </button>
@@ -686,6 +724,7 @@ export default function DashboardPage() {
           onClick={() => setConfirm(null)}
         >
           <div
+            ref={confirmDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="dashboard-confirm-title"
@@ -704,6 +743,7 @@ export default function DashboardPage() {
             </p>
             <div className="flex justify-end gap-2 flex-wrap">
               <button
+                ref={confirmCancelRef}
                 type="button"
                 onClick={() => setConfirm(null)}
                 className="clay clay-pressable px-3 py-2 text-xs"

@@ -19,7 +19,12 @@ export function ResultTable({ result, questionForFilename }: ResultTableProps) {
   const hasMore = visibleCount < result.rows.length;
 
   return (
-    <div className="clay-inset overflow-x-auto p-1 print:overflow-visible">
+    <div
+      className="clay-inset overflow-x-auto p-1 print:overflow-visible"
+      role="region"
+      tabIndex={0}
+      aria-label={t("tool.showingRows", { shown: formatNumber(visibleRows.length), total: formatNumber(result.rows.length) })}
+    >
       <div className="flex justify-end px-2 pt-2 print:hidden">
         <button
           onClick={() => downloadResultAsCsv(result, questionForFilename)}

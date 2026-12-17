@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDashboard } from "../contexts/DashboardContext";
 import { buildDashboardCard, nextDashboardId } from "../lib/dashboardProvenance";
@@ -64,6 +64,47 @@ export function PinToDashboardDialog({
   );
   const [percentFormat, setPercentFormat] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const closeRef = useRef(onClose);
+
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const timer = window.setTimeout(() => cancelRef.current?.focus(), 0);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const items = [...root.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      )].filter((el) => !el.hasAttribute("disabled"));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, []);
 
   function buildMetric(): MetricDefinition | undefined {
     if (!isKpi) return undefined;
@@ -152,6 +193,7 @@ export function PinToDashboardDialog({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pin-dialog-title"
@@ -169,7 +211,7 @@ export function PinToDashboardDialog({
         )}
 
         {isKpi && !scalarKpi && (
-          <p role="alert" className="text-xs text-red-600 dark:text-red-300">
+          <p role="alert" className="text-xs text-red-700 dark:text-red-300">
             {t("dashboard.kpiNeedsScalar")}
           </p>
         )}
@@ -304,13 +346,14 @@ export function PinToDashboardDialog({
         </p>
 
         {error && (
-          <p role="alert" className="text-xs text-red-600 dark:text-red-300">
+          <p role="alert" className="text-xs text-red-700 dark:text-red-300">
             {error}
           </p>
         )}
 
         <div className="flex justify-end gap-2 flex-wrap">
           <button
+            ref={cancelRef}
             type="button"
             onClick={onClose}
             className="clay clay-pressable px-3 py-2 text-xs font-medium text-[var(--color-text)]"

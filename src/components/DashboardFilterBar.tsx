@@ -461,7 +461,7 @@ export function DashboardFilterBar({
       </div>
 
       {error && (
-        <p role="alert" className="text-red-600 dark:text-red-300">{error}</p>
+        <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
       )}
 
       {dashboard.filters.length > 0 && (

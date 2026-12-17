@@ -1,0 +1,25 @@
+date,region,product,units_sold,revenue,in_stock
+2026-01-01,North,Starter Kit,14,1260.00,yes
+2026-01-01,South,Pro Plan,9,2250.00,yes
+2026-01-02,East,Add-on Pack,22,880.00,no
+2026-01-02,West,Support Hours,6,900.00,yes
+2026-01-03,North,Pro Plan,11,2750.00,yes
+2026-01-03,South,Starter Kit,17,1530.00,yes
+2026-01-04,East,Support Hours,4,600.00,yes
+2026-01-04,West,Add-on Pack,25,1000.00,no
+2026-01-05,North,Add-on Pack,19,760.00,yes
+2026-01-05,South,Support Hours,8,1200.00,yes
+2026-01-06,East,Starter Kit,12,1080.00,yes
+2026-01-06,West,Pro Plan,7,1750.00,yes
+2026-01-07,North,Support Hours,5,750.00,no
+2026-01-07,South,Add-on Pack,21,840.00,yes
+2026-01-08,East,Pro Plan,10,2500.00,yes
+2026-01-08,West,Starter Kit,16,1440.00,yes
+2026-01-09,North,Starter Kit,13,1170.00,yes
+2026-01-09,South,Pro Plan,8,2000.00,no
+2026-01-10,East,Add-on Pack,20,800.00,yes
+2026-01-10,West,Support Hours,7,1050.00,yes
+2026-01-11,North,Pro Plan,12,3000.00,yes
+2026-01-11,South,Starter Kit,15,1350.00,yes
+2026-01-12,East,Support Hours,3,450.00,yes
+2026-01-12,West,Add-on Pack,24,960.00,yes

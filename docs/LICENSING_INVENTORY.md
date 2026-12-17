@@ -19,13 +19,43 @@ Generated from package-lock.json. Root package license field: **MIT**; root LICE
 
 | Asset | Location | Status | Notes |
 |---|---|---|---|
-| Sample sales dataset | public/sample-sales-data.csv | UNVERIFIED redistribution rights | Synthetic-looking sales rows, but provenance/ownership is not documented in repository; do not distribute as cleared without owner confirmation. |
-| Sample fixtures | sample-data/sample-clean.csv, sample-data/sample-malformed.csv | INTERNAL TEST FIXTURES | Tiny synthetic test inputs; ownership/provenance should be confirmed before redistribution. |
+| Sample sales dataset | public/sample-sales-data.csv | UNVERIFIED redistribution rights | Synthetic-looking sales rows, but provenance/ownership is not documented in repository; do not distribute as cleared without owner confirmation. Synthetic replacement prepared at sample-data/synthetic-sales-data.csv. |
+| Sample fixtures | sample-data/sample-clean.csv, sample-data/sample-malformed.csv | INTERNAL TEST FIXTURES | Tiny synthetic test inputs; ownership/provenance should be confirmed before redistribution. Synthetic replacements prepared at sample-data/synthetic-clean.csv and sample-data/synthetic-malformed.csv. |
 | Built-in country geometry | src/lib/geoWorld.json (169 features) | RESTRICTED/NEEDS NOTICE REVIEW | Derived geographic boundaries; source and required attribution must remain documented in docs/GEOGRAPHIC_DATA_SOURCES.md. Excludes India and seven neighbours; no new geometry added. |
 | Built-in land geometry | src/lib/geoLand.json | RESTRICTED/NEEDS NOTICE REVIEW | Natural Earth-derived background land layer; see docs/GEOGRAPHIC_DATA_SOURCES.md. |
-| Brand/UI SVGs | public/favicon.svg, public/icons.svg, docs/banner.svg | UNVERIFIED | Repository-authored style assets require owner confirmation before external redistribution. |
+| Legacy public country geometry | public/geo/world-countries.geojson | REVIEW REQUIRED (unused; full upstream layer) | 838,726 bytes matches upstream Natural Earth ne_110m_admin_0_countries.geojson; likely includes the eight excluded countries. Not referenced by app code but copied from public/. Remove before distribution or replace with an approved filtered layer; do not import. |
+| Legacy public India state geometry | public/geo/india-states.geojson | REVIEW REQUIRED (unused) | Natural Earth-style Admin-1 features for India; no app reference but copied from public/. India political boundary compliance is unverified. Remove before distribution or replace with an authorized layer; do not import. |
+| Brand/UI SVGs | public/favicon.svg, public/icons.svg, docs/banner.svg | UNVERIFIED | No documented source or license; style assets require owner confirmation or original replacements before external redistribution. |
 | Fonts | system font stack only (no bundled font files) | NOT APPLICABLE | No font files distributed; uses OS fonts. |
 | Icons | emoji and inline SVG/text glyphs | NOT APPLICABLE / UNVERIFIED | Emoji rendering comes from OS; inline repository SVG requires owner confirmation. |
+
+## Detailed asset rights review (17 December 2026)
+
+No third-party sample data or user-owned datasets were deleted or overwritten during this review.
+
+| File path | Original source | License | Attribution requirements | Commercial redistribution rights | Recommended action |
+|---|---|---|---|---|---|
+| `public/sample-sales-data.csv` | Not documented in repository; 1,440 data rows with `date,region,product,units_sold,revenue,in_stock`; appears generated for a demo. | None documented. | None stated. | Unverified until owner confirms. | Keep current file until owner approves. Replacement prepared: `sample-data/synthetic-sales-data.csv` (24 deterministic synthetic rows, same columns). After approval, replace the public sample and rerun QA. |
+| `sample-data/sample-clean.csv` | Not documented; tiny demo fixture. | None documented. | None stated. | Unverified; internal test use only. | Replacement prepared: `sample-data/synthetic-clean.csv` (8 clean synthetic rows). Keep old file until owner confirms. |
+| `sample-data/sample-malformed.csv` | Not documented; tiny demo malformed fixture. | None documented. | None stated. | Unverified; internal test use only. | Replacement prepared: `sample-data/synthetic-malformed.csv` (missing value, extra column, non-numeric value, unexpected flag). Keep old file until owner confirms. |
+| `sample-data/not-a-csv.txt` | Repo test fixture; one plain text line. | None documented. | None. | Likely project-authored; confirm ownership. | Owner confirms it is original test text, or replace with a new one-line fixture. |
+| `public/favicon.svg` | Not documented; purple bolt/ribbon mark with embedded filters; resembles a third-party logo generator output. | None documented. | None stated. | Unverified; do not redistribute as cleared. | Owner must confirm authorship/license or replace with an original simple project SVG. Current file was not modified. |
+| `public/icons.svg` | Not documented; sprite with `x-icon` and other glyphs (looks copied from a UI template). | None documented. | None stated. | Unverified. | Confirm source/license or replace with original SVGs; verify if any code references it (none found in app source). |
+| `docs/banner.svg` | Not documented; repository style banner; references `Plus Jakarta Sans` and `JetBrains Mono` by font name only (no font files embedded). | None documented. | None stated. | Unverified; documentation asset only. | Owner confirms it is original, or replaces it; fonts are not bundled so no font license file is required. |
+| `public/geo/world-countries.geojson` | 838,726 bytes matches Natural Earth v5.1.2 `ne_110m_admin_0_countries.geojson` upstream byte size; no app code reference found, but `public/` is copied into builds. | Natural Earth vector data is public domain (terms: https://www.naturalearthdata.com/about/terms-of-use/). | None required; credit is voluntary. | Public-domain source allows commercial use/edit/redistribution, but this unfiltered copy likely includes India, Pakistan, China, Nepal, Bhutan, Myanmar, Bangladesh and Afghanistan. | Remove from `public/` before release or replace with an approved filtered layer. Preserve the existing 169-feature exclusion policy; do not import this file. |
+| `public/geo/india-states.geojson` | Natural Earth Admin-1 style properties (`adm0_a3: IND`, Indian state names); no app code reference found, but copied from `public/`. | Natural Earth vector terms (public domain) if confirmed as Natural Earth; provenance not documented in repo. | None required under Natural Earth terms; India map compliance unverified. | Public-domain source terms allow commercial use, but built-in India political boundaries remain blocked by project policy pending authorized Survey of India compliance review. | Remove from `public/` before release or replace with an authorized layer; do not display or import as validated India boundaries. |
+| `src/lib/geoWorld.json` (169 features) | Natural Earth v5.1.2 Admin-0 countries; derivative with eight excluded countries removed; exact upstream links and SHA-256 in `docs/GEOGRAPHIC_DATA_SOURCES.md`. | Public domain (Natural Earth terms). | None required; voluntary credit shown in map UI. | Allowed under Natural Earth terms; preserve the eight-country exclusion and notices. | Keep; preserve restriction checks, notice and hashes. Do not add unverified geometry. |
+| `src/lib/geoLand.json` | Natural Earth v5.1.2 Physical land; derivative with properties stripped; details/hashes in `docs/GEOGRAPHIC_DATA_SOURCES.md`. | Public domain (Natural Earth terms). | None required; voluntary credit. | Allowed under Natural Earth terms. | Keep; preserve notice and hashes. |
+| Fonts (`system-ui`, OS fonts) | Operating system fonts. | OS-specific; no font files distributed. | None. | No bundled font redistribution. | No action. |
+| Emoji and inline SVG/text icons | OS emoji plus inline SVG paths in source. | Inline SVGs require owner confirmation where copied; emoji from OS. | None. | Inline SVG paths may be project-authored; confirm ownership. | Include in owner licensing sign-off with the project license decision. |
+| `public/og-image.png` (referenced by user edit in `index.html`) | File is absent from repository; referenced as `/og-image.png`. | Not applicable until supplied. | None. | Not distributed yet. | User must add a rights-cleared image or change the metadata path; do not publish a broken social image reference. |
+
+### Licensing decisions still required
+
+- Root `LICENSE` file remains absent while `package.json` declares MIT. No license file was added by this review. The owner must decide and add the appropriate project license and any asset notices.
+- The owner must confirm or replace the sample datasets and SVG assets listed above before public redistribution.
+- Remove or replace the unused `public/geo/` legacy files before distribution. They are not referenced by application code, but Vite copies `public/` into the production build.
+- Review dependency obligations in the generated table above, especially MPL-2.0 (`pyodide`, `lightningcss`), Apache-2.0 (`echarts`, `xlsx`, `typescript`, `apache-arrow`), and the SheetJS CDN install note. Keep upstream license/NOTICE files available as required.
 
 ## Notes
 

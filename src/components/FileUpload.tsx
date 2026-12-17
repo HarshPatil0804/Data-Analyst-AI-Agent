@@ -119,7 +119,7 @@ export function FileUpload({ onFileSelected, onSampleSelected, isLoading }: File
           {isSampleLoading ? t("upload.loadingSample", { defaultValue: "Loading sample data…" }) : t("upload.trySample", { defaultValue: "Or try it instantly with sample sales data →" })}
         </button>
         {sampleError && (
-          <p className="mt-1 text-xs text-red-600 dark:text-red-400">{sampleError}</p>
+          <p className="mt-1 text-xs text-red-700 dark:text-red-400">{sampleError}</p>
         )}
       </div>
     </div>

@@ -527,7 +527,7 @@ export function DashboardCardView({
         </p>
       )}
       {failed && (
-        <p role="alert" className="text-[11px] text-red-600 dark:text-red-300">
+        <p role="alert" className="text-[11px] text-red-700 dark:text-red-300">
           {t("dashboard.computeError")}
         </p>
       )}
@@ -543,7 +543,7 @@ export function DashboardCardView({
       )}
 
       {!presentationMode && cardDrill && effectivePlan.kind === "group" && (
-        <nav aria-label={t("dashboard.drillBreadcrumb")} className="flex items-center gap-1 flex-wrap text-[11px]">
+        <nav aria-label={t("dashboard.drillBreadcrumb")} className="flex items-center gap-1 flex-wrap text-[11px] print:hidden">
           {cardDrill.hierarchy.map((step, level) => (
             <span key={step} className="flex items-center gap-1">
               {level > 0 && <span className="text-[var(--color-text-muted)]">/</span>}
@@ -587,7 +587,7 @@ export function DashboardCardView({
         </nav>
       )}
       {!presentationMode && card.plan.kind === "group" && !cardDrill && card.chartType !== "kpi" && (
-        <label className="text-[11px] text-[var(--color-text-muted)] flex items-center gap-1.5">
+        <label className="text-[11px] text-[var(--color-text-muted)] flex items-center gap-1.5 print:hidden">
           {t("dashboard.drillDownField")}
           <select
             aria-label={t("dashboard.drillDownField")}
@@ -803,7 +803,7 @@ function KpiConfigPanel({
   const targetValid = !showTarget || Number.isFinite(targetNumber);
 
   return (
-    <div className="clay-inset p-2.5 flex flex-col gap-2 text-[11px] text-[var(--color-text-muted)]" data-kpi-config>
+    <div className="clay-inset p-2.5 flex flex-col gap-2 text-[11px] text-[var(--color-text-muted)] print:hidden" data-kpi-config>
       <label className="flex items-center gap-1.5 text-[var(--color-text)]">
         <input
           type="checkbox"

@@ -107,8 +107,11 @@ body {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible,
-[role="button"]:focus-visible {
+[role="button"]:focus-visible,
+[role="region"]:focus-visible,
+[tabindex="0"]:focus-visible {
   outline: none;
   box-shadow:
     0 0 0 3px var(--color-surface),
@@ -235,9 +238,31 @@ textarea:focus-visible,
   .clay {
     border-radius: 14px;
   }
+  [data-dashboard-export-root] {
+    display: block !important;
+  }
+  [data-dashboard-export-root] > [data-dashboard-card] {
+    width: 100% !important;
+    margin: 0 0 12px !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
   [data-dashboard-card] {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+  [data-dashboard-export-root] button,
+  [data-dashboard-export-root] select,
+  [data-dashboard-export-root] input,
+  [data-dashboard-export-root] details,
+  [data-dashboard-export-root] nav,
+  [data-dashboard-export-root] label:has(> select),
+  [data-dashboard-export-root] label:has(> input) {
+    display: none !important;
+  }
+  [data-dashboard-export-root] [data-geo-canvas] {
+    height: 340px !important;
+    min-height: 0 !important;
   }
   table {
     font-size: 10px;

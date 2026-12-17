@@ -24,6 +24,39 @@ node eval/chart-browser/benchmark.mjs
 
 Chrome QA uses mocked `/api/*` routes and real DuckDB-WASM/Pyodide CDN assets (`cdn.jsdelivr.net`). No live provider keys are required.
 
+Release verification browser suites added for the final local candidate:
+
+```bash
+node eval/chart-browser/final-release.mjs   # dark/light PNG, 100k export, PDF print mode, axe a11y, dialog focus, 12-language mobile checks
+node eval/chart-browser/a11y-pages.mjs      # axe a11y on landing, analyst page and pin dialog; dialog focus/Escape; 390px layouts
+node eval/chart-browser/lifecycle.mjs       # stress/soak lifecycle test (use LIFECYCLE_MINUTES=30; --smoke for quick check)
+```
+
+`final-release.mjs` requires Playwright and `axe-core` only in ignored `tmp/c-qa`; it writes evidence to ignored `tmp/` and is not a substitute for live external-service or screen-reader testing.
+
+## 2. Concise release manual user verification (complete after local QA)
+
+Status: **NOT RUN — the user must complete these checks on the target device/browser.** Record tester initials, date, browser/OS/device, result and notes. Do not mark passed from mocked automation.
+
+| # | Check | Exact steps | Expected outcome | Result / tester / date / notes |
+|---|---|---|---|---|
+| 1 | Microphone permission | Open `/app` in Chrome/Edge. Before consent, confirm the browser microphone indicator is off. Start voice input; choose Allow when the browser asks. Deny permission once in a separate profile/session, then retry. | No capture before consent. Allow shows a live indicator and starts recognition after consent. Deny shows a clear localized message and manual typing still works. Indicator turns off after stop/close. | ☐ Pass ☐ Fail — |
+| 2 | Voice recognition: English | Select UI/voice language English, grant consent, say "What is total revenue?" clearly, wait for transcript, submit or edit. Repeat for Hindi (हिन्दी) and Marathi (मराठी) using the language selector. | Transcript appears in the chosen language/script and can be edited or submitted; the answer matches the typed question. Recognition quality may vary with accent/network; record exact behavior. | ☐ Pass ☐ Fail — |
+| 3 | Voice cancellation | Start recognition, speak part of a question, then press Cancel/Stop before it finishes. | Recognition stops immediately; no transcript is submitted; no answer is generated; mic indicator turns off. | ☐ Pass ☐ Fail — |
+| 4 | Text-to-speech playback | Ask a simple question, click Play/Listen on the answer, test Pause/Stop/Resume if shown; change voice language/voice where available; repeat in English and Hindi. | Audio starts from the answer text, controls work, Stop silences playback, selected language/voice is used when installed; changing answer language does not change the answer numbers/data. | ☐ Pass ☐ Fail — |
+| 5 | Audio language selection | Use the voice/audio language selector to switch between at least two languages (for example English and Marathi) and play the same answer. | Selected audio language is announced/displayed and playback uses a matching installed voice when available; an unavailable voice produces a clear fallback/error, not silence without explanation. | ☐ Pass ☐ Fail — |
+| 6 | Browser compatibility | Run one happy-path flow in Chrome, Edge, and one other available browser (for example Firefox or Safari on macOS/iOS): upload small synthetic CSV, ask question, open Dashboard, export PNG, open print dialog. | Core upload/query/dashboard/export works or the browser shows a clear unsupported-feature message (for example voice recognition unsupported); no crash or blank screen; local data stays in the tab. | ☐ Pass ☐ Fail — |
+| 7 | Dashboard creation | In `/app` ask "total revenue" and "revenue by category"; use Pin to Dashboard, create a new dashboard named with a Unicode title (for example `बिक्री QA – ₹`). Add a second card, reorder/resize if desired, open `/dashboard`. | Dashboard is created with both cards; title renders correctly; cards show the correct values/charts and status/ready metadata; no console errors. | ☐ Pass ☐ Fail — |
+| 8 | Cross-filtering | On the dashboard click a bar in a category chart; confirm the filter notice and filtered KPI/other cards; click Reset filters. Then add a manual categorical filter and verify cards update. | Cross-filter applies one filter for the clicked value, notice appears, recalculation finishes, Reset restores original values; manual filter add/reset works and is summarized in exports. | ☐ Pass ☐ Fail — |
+| 9 | PNG export (light and dark) | With KPI (comparison and target), bar, line, map and table cards, click Export image in light theme, then switch to dark theme and export again. Open both PNGs in an image viewer. | Both PNGs download, contain title, active filter summary, readable KPIs/comparison/target, charts, map and table within limits; Unicode text is not garbled; no chart canvas is blank or clipped; dark colours stay readable. | ☐ Pass ☐ Fail — |
+| 10 | PDF export | Keep a filter active and dark theme optional. Use browser Print (not a direct PDF download), choose A4 landscape, save as PDF. Open the PDF and inspect every page. | Print summary includes title/date/dataset/filter/provenance; all cards appear once with no split cards or clipped sections; charts/map/tables/KPIs readable in light palette; editable controls/buttons are absent; Unicode renders. | ☐ Pass ☐ Fail — |
+| 11 | Mobile layout | Open `/` and `/dashboard` at 390 px width (or a phone) in at least English and Malayalam/Tamil. Check navigation, dashboard controls, filters, cards, table scrolling, export/print controls. | No horizontal page overflow; controls remain tappable; labels wrap without clipping; table/chart cards scroll or fit; theme toggle and language selector reachable. | ☐ Pass ☐ Fail — |
+| 12 | Theme switching | Toggle light/dark on `/app` and `/dashboard`; reload/switch language; export PNG and print preview. | Theme changes legibly across controls, cards, charts and dialogs; no unreadable text or missing focus indicators; printer/PDF output stays light and readable; preference behaves consistently. | ☐ Pass ☐ Fail — |
+
+## 2b. Native-speaker review (manual, not automated)
+
+Have a fluent speaker of each of the 12 UI languages check the concise flow above (navigation, filters, KPI comparison/target labels, export/print labels, dialogs, errors, plural/placeholder output, number/date/currency formatting, mobile truncation). Record language, reviewer, date, issues and pass/fail. Automated checks confirm only key/placeholder presence, non-empty strings, no raw keys and no 390 px overflow; they do not certify translation quality or tone.
+
 ## 2. Dashboard export visual review
 
 - [ ] Open a dashboard containing KPI cards (with comparison and target), bar/line charts, a geographic map and a table.
@@ -46,19 +79,11 @@ Do not activate microphone capture without explicit user consent. Use the app's 
 
 ## 4. Live LLM provider smoke tests (require explicit authorization)
 
-Environment variable names only: `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `CEREBRAS_API_KEY`, `COHERE_API_KEY`. Never commit `.env.local`, print key values or paste keys in chat. Optional distributed rate limit vars: `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Optional history: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (anon key only; never service-role in `VITE_*`).
-
-Procedure:
-1. Configure one provider key at a time in a local/staging environment (or use provider preference if available) and start `vercel dev` / equivalent local API runtime.
-2. Upload a small synthetic CSV in the UI.
-3. Ask one simple computable question (e.g., "total revenue") to trigger `/api/generate-query`; confirm parsed code, local execution and result.
-4. Confirm provider label in the answer; test an invalid key configuration returns a redacted friendly error without logging the key.
-5. Repeat for each provider. Expected minimum: **5 `/api/generate-query` requests** (plus one optional answer-summary request per answer if enabled). Check each provider's current quota/cost before running; free tiers may apply billing/rate limits. No live calls were made during this verification.
-6. Remove temporary keys/environment values afterwards.
+See `docs/EXTERNAL_VERIFICATION_PROCEDURES.md` section 3 for exact safe steps, models, endpoints, synthetic input, request counts, expected responses, cost notes and pass/fail criteria. Summary: use `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `CEREBRAS_API_KEY`, `COHERE_API_KEY` one at a time in a local/staging runtime; minimum **5 `/api/generate-query` requests** total (1 per provider); synthetic schema `table data(date VARCHAR, region VARCHAR, revenue DOUBLE)` and question `What is total revenue?`; never print keys or paste them in chat. No live calls were made during verification.
 
 ## 5. Supabase isolation and history clear-all (isolated environment only)
 
-Required environment/names: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_TEST_USER_A_EMAIL`, `SUPABASE_TEST_USER_A_PASSWORD`, `SUPABASE_TEST_USER_B_EMAIL`, `SUPABASE_TEST_USER_B_PASSWORD`, plus `RUN_ISOLATED_SUPABASE_TEST=yes`. Use a local/isolated staging project, apply `supabase/migrations/001_conversation_history.sql`, and create two synthetic accounts. Never use production Supabase or real user data.
+See `docs/EXTERNAL_VERIFICATION_PROCEDURES.md` section 1 for exact setup, required variable names, checks and cleanup. Use `SUPABASE_URL`, `SUPABASE_ANON_KEY` (anon key only), `SUPABASE_TEST_USER_A_EMAIL`, `SUPABASE_TEST_USER_A_PASSWORD`, `SUPABASE_TEST_USER_B_EMAIL`, `SUPABASE_TEST_USER_B_PASSWORD`, and `RUN_ISOLATED_SUPABASE_TEST=yes`. Never use production Supabase or real user data.
 
 ```bash
 RUN_ISOLATED_SUPABASE_TEST=yes node eval/security/supabase-isolation.mjs
@@ -72,11 +97,13 @@ RUN_ISOLATED_SUPABASE_TEST=yes node eval/security/supabase-isolation.mjs --allow
 
 ## 6. Distributed Upstash rate limiting (isolated resources only)
 
-- [ ] In a staging environment with dedicated non-production Upstash credentials, send 20 authenticated/valid `/api/generate-query` requests within 60 s from one IP; request 21 must receive the rate-limit response.
-- [ ] Send concurrently (e.g., 10 parallel requests) and confirm the shared limit is not exceeded across two server instances/regions.
-- [ ] Wait for window expiry and confirm capacity returns.
-- [ ] Simulate Upstash outage/unreachable endpoint; confirm in-memory per-instance fallback still limits and logs failure without leaking credentials.
-- [ ] Confirm client-supplied forwarding headers cannot spoof identity when deployed behind Vercel/trusted proxy. Do not consume paid resources without approval; no live Upstash test was run in verification.
+See `docs/EXTERNAL_VERIFICATION_PROCEDURES.md` section 2 for exact safe steps and request counts. Required names only: `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` on a dedicated isolated non-production database; no paid resources without approval.
+
+- [ ] Sequential: 20 requests/60 s per IP allowed; request 21 returns HTTP 429.
+- [ ] Concurrent: 25 parallel requests across two instances share the 20-request budget; no more than 20 non-429 responses.
+- [ ] Expiry: after 61–65 s capacity returns for the test IP.
+- [ ] Outage: unreachable/invalid isolated Upstash credentials fall back to per-instance memory limit and logs `rate_limit_check_failed` without leaking secrets.
+- [ ] Identity: trusted proxy/Vercel forwarded header behavior verified; two test IPs have independent budgets; no production or paid resource used. No live Upstash test was run during verification.
 
 ## 7. Multilingual checklist (12 languages)
 

@@ -65,11 +65,11 @@ export function Navbar({ onNavigate, variant }: NavbarProps) {
       : [{ labelKey: "nav.home" as const, id: "top" }];
 
   return (
-    <div className="sticky top-4 z-20 w-full max-w-4xl px-2">
-      <nav className="clay flex items-center justify-between gap-3 px-5 py-2.5">
+    <div className="sticky top-4 z-20 w-full max-w-4xl min-w-0 px-2">
+      <nav className="clay flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-5 py-2.5 min-w-0">
         <button
           onClick={() => onNavigate("top")}
-          className="font-semibold text-sm text-[var(--color-text)]"
+          className="font-semibold text-sm text-[var(--color-text)] min-w-0 truncate"
         >
           AI Data Analyst Agent
         </button>
@@ -92,10 +92,10 @@ export function Navbar({ onNavigate, variant }: NavbarProps) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 min-w-0">
           <Link
             to="/dashboard"
-            className="sm:hidden text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+            className="sm:hidden text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] whitespace-nowrap"
           >
             {t("nav.dashboard")}
           </Link>

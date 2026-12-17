@@ -40,11 +40,13 @@ for (const [license, names] of [...groups.entries()].sort((a, b) => a[0].localeC
 console.log("\n## Assets and Data\n");
 console.log("| Asset | Location | Status | Notes |");
 console.log("|---|---|---|---|");
-console.log("| Sample sales dataset | public/sample-sales-data.csv | UNVERIFIED redistribution rights | Synthetic-looking sales rows, but provenance/ownership is not documented in repository; do not distribute as cleared without owner confirmation. |");
-console.log("| Sample fixtures | sample-data/sample-clean.csv, sample-data/sample-malformed.csv | INTERNAL TEST FIXTURES | Tiny synthetic test inputs; ownership/provenance should be confirmed before redistribution. |");
+console.log("| Sample sales dataset | public/sample-sales-data.csv | UNVERIFIED redistribution rights | Synthetic-looking sales rows, but provenance/ownership is not documented in repository; do not distribute as cleared without owner confirmation. Synthetic replacement prepared at sample-data/synthetic-sales-data.csv. |");
+console.log("| Sample fixtures | sample-data/sample-clean.csv, sample-data/sample-malformed.csv | INTERNAL TEST FIXTURES | Tiny synthetic test inputs; ownership/provenance should be confirmed before redistribution. Synthetic replacements prepared at sample-data/synthetic-clean.csv and sample-data/synthetic-malformed.csv. |");
 console.log("| Built-in country geometry | src/lib/geoWorld.json (169 features) | RESTRICTED/NEEDS NOTICE REVIEW | Derived geographic boundaries; source and required attribution must remain documented in docs/GEOGRAPHIC_DATA_SOURCES.md. Excludes India and seven neighbours; no new geometry added. |");
 console.log("| Built-in land geometry | src/lib/geoLand.json | RESTRICTED/NEEDS NOTICE REVIEW | Natural Earth-derived background land layer; see docs/GEOGRAPHIC_DATA_SOURCES.md. |");
-console.log("| Brand/UI SVGs | public/favicon.svg, public/icons.svg, docs/banner.svg | UNVERIFIED | Repository-authored style assets require owner confirmation before external redistribution. |");
+console.log("| Legacy public country geometry | public/geo/world-countries.geojson | REVIEW REQUIRED (unused; full upstream layer) | 838,726 bytes matches upstream Natural Earth ne_110m_admin_0_countries.geojson; likely includes the eight excluded countries. Not referenced by app code but copied from public/. Remove before distribution or replace with an approved filtered layer; do not import. |");
+console.log("| Legacy public India state geometry | public/geo/india-states.geojson | REVIEW REQUIRED (unused) | Natural Earth-style Admin-1 features for India; no app reference but copied from public/. India political boundary compliance is unverified. Remove before distribution or replace with an authorized layer; do not import. |");
+console.log("| Brand/UI SVGs | public/favicon.svg, public/icons.svg, docs/banner.svg | UNVERIFIED | No documented source or license; style assets require owner confirmation or original replacements before external redistribution. |");
 console.log("| Fonts | system font stack only (no bundled font files) | NOT APPLICABLE | No font files distributed; uses OS fonts. |");
 console.log("| Icons | emoji and inline SVG/text glyphs | NOT APPLICABLE / UNVERIFIED | Emoji rendering comes from OS; inline repository SVG requires owner confirmation. |");
 console.log("\n## Notes\n");

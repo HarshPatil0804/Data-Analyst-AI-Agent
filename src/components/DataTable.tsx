@@ -46,7 +46,12 @@ export function DataTable({ data, onReset, previewRowCount = 50 }: DataTableProp
         </div>
       )}
 
-      <div className="clay-inset overflow-x-auto p-1">
+      <div
+        className="clay-inset overflow-x-auto p-1"
+        role="region"
+        tabIndex={0}
+        aria-label={t("tool.showingRows", { shown: formatNumber(previewRows.length), total: formatNumber(data.totalRows) })}
+      >
         <table className="min-w-full text-sm text-left">
           <thead className="bg-[var(--color-surface-muted)] sticky top-0">
             <tr>
