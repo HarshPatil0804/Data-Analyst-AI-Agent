@@ -109,6 +109,26 @@ describe("VoiceInputButton", () => {
     expect(MockRecognition.instance?.lang).toBe("en-US");
   });
 
+  it("focuses the deny action, closes consent with Escape and restores focus", async () => {
+    Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: MockRecognition });
+    const el = await renderButton(vi.fn());
+    const mic = el.querySelector('button[aria-label="Ask by voice"]') as HTMLButtonElement;
+    mic.focus();
+    await act(async () => click(mic));
+    const dialog = el.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const deny = dialog!.querySelector("button") as HTMLButtonElement;
+    expect(document.activeElement).toBe(deny);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(mic);
+  });
+
   it("updates editable transcript with interim and final text", async () => {
     Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: MockRecognition });
     window.localStorage.setItem(SPEECH_CONSENT_STORAGE_KEY, "1");

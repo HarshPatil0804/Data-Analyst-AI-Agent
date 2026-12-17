@@ -1,4 +1,4 @@
-import { useCallback, useState, useRef, useLayoutEffect } from "react";
+import { useCallback, useState, useRef, useLayoutEffect, useEffect } from "react";
 import type { ParsedCsv } from "../lib/csv";
 import { generateQuery, generateInsight, generateAnswerSummary, type Engine, type HistoryTurn, type ChartConfig } from "../lib/llm";
 import { saveHistoryEntry } from "../lib/history";
@@ -98,7 +98,16 @@ export function useAskQuestion(
   const [cache] = useState(createAnswerCache);
   const { user } = useAuth();
   const pendingTweak = useRef(0);
+  const generation = useRef(0);
   useLayoutEffect(() => () => { pendingTweak.current++; }, [csvData,file,user,allowResultSharing]);
+  useLayoutEffect(() => {
+    return () => {
+      generation.current += 1;
+    };
+  }, [csvData, file]);
+  useEffect(() => {
+    cache.clear();
+  }, [responseLanguageSetting, cache]);
 
   const setProvider = useCallback((next: ProviderId) => {
     setProviderState(next);
@@ -135,14 +144,19 @@ export function useAskQuestion(
         }));
 
       const question = startTurn.question;
+      const runGeneration = generation.current;
+      const isStale = () => generation.current !== runGeneration;
+      const cancelled = () => new Promise<never>((_, reject) => reject(new Error("Cancelled")));
 
       const generator = runQueryWithRetries(question, csvData, history, {
         generateQuery: (q, s, p, h) =>
-          generateQuery(q, s, p, h, provider, resolveResponseLanguage(responseLanguageSetting, q)),
-        runSql: runQuery,
-        runPython: runPythonCode,
+          isStale()
+            ? cancelled()
+            : generateQuery(q, s, p, h, provider, resolveResponseLanguage(responseLanguageSetting, q)),
+        runSql: (sql) => (isStale() ? cancelled() : runQuery(sql)),
+        runPython: (code) => (isStale() ? cancelled() : runPythonCode(code)),
         isDataFrameLoaded: () => isDataFrameLoaded(csvData),
-        loadDataFrame: () => loadDatasetIntoDataframe(csvData),
+        loadDataFrame: () => (isStale() ? cancelled() : loadDatasetIntoDataframe(csvData)),
         computeStatsSummary: async () => {
           const onlyColumns = findMentionedColumns(question, csvData);
           const summary = await computeDatasetSummary(csvData, runQuery, { onlyColumns });
@@ -160,6 +174,7 @@ export function useAskQuestion(
 
       let merged: ConversationTurn = startTurn;
       for await (const update of generator) {
+        if (isStale()) break;
         merged = { ...merged, ...update };
         setTurns((prev) => updateTurn(prev, startTurn.id, update));
         if (update.stage === "done") {
@@ -187,6 +202,7 @@ export function useAskQuestion(
                 : null;
 
             const finishWithSummary = (summary: string | null) => {
+              if (isStale()) return;
               if (summary) setTurns((prev) => updateTurn(prev, startTurn.id, { summary }));
               if (user) {
                 saveHistoryEntry({
@@ -216,6 +232,7 @@ export function useAskQuestion(
           }
         }
       }
+      if (isStale()) return;
     },
     [csvData, file, turns, provider, cache, user, allowResultSharing, responseLanguageSetting]
   );
@@ -246,6 +263,7 @@ export function useAskQuestion(
 
       const cached = cache.get(question, provider);
       if (cached) {
+        const askGeneration = generation.current;
         const id = nextTurnId++;
         setTurns((prev) => [
           ...prev,
@@ -277,6 +295,7 @@ export function useAskQuestion(
               ? localResultSummary(cached.result)
               : null;
           const finishWithSummary = (summary: string | null) => {
+            if (generation.current !== askGeneration) return;
             if (summary) setTurns((prev) => updateTurn(prev, id, { summary }));
             if (user) {
               saveHistoryEntry({
@@ -343,6 +362,7 @@ export function useAskQuestion(
       setCooldownUntil(Date.now() + COOLDOWN_MS);
 
       pendingTweak.current++;
+      generation.current += 1;
       const resetTurn: ConversationTurn = {
         ...target,
         stage: "generating-sql",
@@ -364,6 +384,7 @@ export function useAskQuestion(
 
   const reset = useCallback(() => {
     pendingTweak.current++;
+    generation.current += 1;
     setTurns([]);
     resetPythonState();
     cache.clear();

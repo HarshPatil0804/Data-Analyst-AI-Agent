@@ -555,7 +555,7 @@ export default function DashboardPage() {
           )}
 
           {seedError && (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-300">
+            <p role="alert" className="text-xs text-red-700 dark:text-red-300">
               {seedError}
             </p>
           )}

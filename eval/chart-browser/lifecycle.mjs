@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { createServer } from "vite";
+import { createServer, preview } from "vite";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,13 +14,35 @@ const DURATION_MS = SMOKE ? 90_000 : Number(process.env.LIFECYCLE_MINUTES || 30)
 const REPLACE_INTERVAL_MS = SMOKE ? 8_000 : Number(process.env.LIFECYCLE_REPLACE_MINUTES || 5) * 60_000;
 const BASE = "http://127.0.0.1:5201";
 const outFile = path.join(root, "tmp/g-lifecycle-results.json");
-
-const server = await createServer({
-  root,
-  optimizeDeps: { include: ["pyodide", "@duckdb/duckdb-wasm"] },
-  server: { host: "127.0.0.1", port: 5201, strictPort: true },
-});
-await server.listen();
+// Production build served by Vite preview (no HMR) is the default. Use
+// LIFECYCLE_MODE=dev only for local debugging.
+const PRODUCTION = process.env.LIFECYCLE_MODE !== "dev";
+if (PRODUCTION && !fs.existsSync(path.join(root, "dist/index.html"))) {
+  console.error("Production build not found: run npm run build before the lifecycle test.");
+  process.exit(1);
+}
+let testedCommit = null;
+let testedWorkingTree = [];
+try {
+  testedCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  testedWorkingTree = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" })
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+} catch {
+  // Git metadata is best-effort and never blocks the test.
+}
+const server = PRODUCTION
+  ? await preview({
+      root,
+      preview: { host: "127.0.0.1", port: 5201, strictPort: true },
+    })
+  : await createServer({
+      root,
+      optimizeDeps: { include: ["pyodide", "@duckdb/duckdb-wasm"] },
+      server: { host: "127.0.0.1", port: 5201, strictPort: true },
+    });
+if (!PRODUCTION) await server.listen();
 const browser = await chromium.launch({
   headless: true,
   executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -501,7 +524,11 @@ try {
       browserVersion: browser.version(),
       node: process.version,
       date: new Date().toISOString(),
-      methodology: "Real Chrome via Playwright against the real app with mocked /api/* LLM routes and real local DuckDB-WASM/Pyodide CDN assets; counters instrument addEventListener/removeEventListener, ResizeObserver, URL.createObjectURL/revokeObjectURL and Worker via an init script; JS heap from performance.memory and CDP Performance.getMetrics; active listeners are approximated as adds minus removes.",
+      mode: PRODUCTION ? "production-build (vite preview, no HMR)" : "vite dev server",
+      servedDirectory: PRODUCTION ? "dist" : "source (vite dev)",
+      testedCommit,
+      testedWorkingTree,
+      methodology: "Real Chrome via Playwright against the " + (PRODUCTION ? "production build served by Vite preview (HMR disabled)" : "Vite dev server") + " with mocked /api/* LLM routes and real local DuckDB-WASM/Pyodide CDN assets; counters instrument addEventListener/removeEventListener, ResizeObserver, URL.createObjectURL/revokeObjectURL and Worker via an init script; JS heap from performance.memory and CDP Performance.getMetrics; active listeners are approximated as adds minus removes.",
     },
     counts,
     errorSamples,
@@ -532,5 +559,9 @@ try {
   process.exitCode = 1;
 } finally {
   await browser.close();
-  await server.close();
+  if (PRODUCTION) {
+    await new Promise((resolve) => server.httpServer.close(() => resolve()));
+  } else {
+    await server.close();
+  }
 }

@@ -1,0 +1,3 @@
+This is an original synthetic test fixture, not a CSV file.
+
+It is intended to trigger the upload validation error for unsupported or non-CSV content. It contains no real user data, no third-party records and no private information.

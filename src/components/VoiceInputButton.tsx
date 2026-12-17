@@ -40,6 +40,8 @@ export function VoiceInputButton({ value, onChange, disabled = false, locale }: 
   const [status, setStatus] = useState<string | null>(null);
   const [showConsent, setShowConsent] = useState(false);
   const recognitionRef = useRef<RecognitionController | null>(null);
+  const consentDialogRef = useRef<HTMLDivElement | null>(null);
+  const consentDenyRef = useRef<HTMLButtonElement | null>(null);
   const baseValueRef = useRef("");
   const gotResultRef = useRef(false);
   const onChangeRef = useRef(onChange);
@@ -72,6 +74,41 @@ export function VoiceInputButton({ value, onChange, disabled = false, locale }: 
       recognitionRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!showConsent) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const timer = window.setTimeout(() => consentDenyRef.current?.focus(), 0);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setShowConsent(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = consentDialogRef.current;
+      if (!root) return;
+      const items = [...root.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      )].filter((el) => !el.hasAttribute("disabled"));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, [showConsent]);
 
   function mergeTranscript(text: string): string {
     const base = baseValueRef.current.trim();
@@ -183,7 +220,7 @@ export function VoiceInputButton({ value, onChange, disabled = false, locale }: 
         }
         className={`clay clay-pressable flex items-center justify-center h-10 w-10 shrink-0 disabled:opacity-40 disabled:pointer-events-none ${
           listening
-            ? "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300"
+            ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
             : "text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
         } ${!supported ? "opacity-50" : ""}`}
         style={{ borderRadius: 9999 }}
@@ -205,7 +242,7 @@ export function VoiceInputButton({ value, onChange, disabled = false, locale }: 
 
       {listening && (
         <>
-          <span className="text-[11px] text-red-600 dark:text-red-300 whitespace-nowrap" role="status">
+          <span className="text-[11px] text-red-700 dark:text-red-300 whitespace-nowrap" role="status">
             {t("voice.recording")}
           </span>
           <button
@@ -233,6 +270,7 @@ export function VoiceInputButton({ value, onChange, disabled = false, locale }: 
           onClick={() => setShowConsent(false)}
         >
           <div
+            ref={consentDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="voice-consent-title"
@@ -247,6 +285,7 @@ export function VoiceInputButton({ value, onChange, disabled = false, locale }: 
             </p>
             <div className="flex items-center justify-end gap-2 flex-wrap">
               <button
+                ref={consentDenyRef}
                 type="button"
                 onClick={() => setShowConsent(false)}
                 className="clay clay-pressable px-3 py-2 text-xs font-medium text-[var(--color-text)]"

@@ -100,8 +100,11 @@ export function validateSql(rawSql: string, csv: ParsedCsv): ValidationResult {
   });
 
   const upperStripped = withoutQuoted.toUpperCase();
+  // REPLACE(...) is a read-only string function; the REPLACE statement keyword
+  // (REPLACE INTO ...) does not have an opening parenthesis after it.
+  const keywordScan = upperStripped.replace(/\bREPLACE\s*\(/g, "FUNC (");
   for (const keyword of FORBIDDEN_KEYWORDS) {
-    if (new RegExp(`\\b${keyword}\\b`).test(upperStripped)) {
+    if (new RegExp(`\\b${keyword}\\b`).test(keywordScan)) {
       return fail(rawSql, `Query contains a disallowed keyword: ${keyword}.`);
     }
   }
@@ -180,10 +183,66 @@ export function validateSql(rawSql: string, csv: ParsedCsv): ValidationResult {
  * Appends a LIMIT when absent, and caps an existing numeric LIMIT that is
  * larger than MAX_RESULT_ROWS. Execution also slices results defensively.
  */
+/**
+ * Replaces string literal, quoted identifier and comment contents with spaces
+ * while preserving length, so keyword/limit positions match the original SQL.
+ */
+function maskSqlLiteralsAndComments(sql: string): string {
+  let out = "";
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (ch === "'" || ch === '"') {
+      out += " ";
+      i += 1;
+      while (i < sql.length) {
+        if (sql[i] === ch) {
+          if (sql[i + 1] === ch) {
+            out += "  ";
+            i += 2;
+            continue;
+          }
+          out += " ";
+          i += 1;
+          break;
+        }
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "-" && next === "-") {
+      while (i < sql.length && sql[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) {
+        out += " ";
+        i += 1;
+      }
+      if (i < sql.length) {
+        out += "  ";
+        i += 2;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 export function enforceRowLimit(sql: string): { sql: string; reason?: string } {
-  const limitMatches = [...sql.matchAll(/\bLIMIT\s+(\d+)\b/gi)];
+  const masked = maskSqlLiteralsAndComments(sql);
+  const limitMatches = [...masked.matchAll(/\bLIMIT\s+(\d+)\b/gi)];
   if (limitMatches.length === 0) {
-    if (/\bLIMIT\b/i.test(sql)) {
+    if (/\bLIMIT\b/i.test(masked)) {
       return { sql, reason: "LIMIT must use a numeric literal." };
     }
     return { sql: `${sql} LIMIT ${MAX_RESULT_ROWS}` };

@@ -236,11 +236,10 @@ function filterDate(value: unknown, filter: Extract<DashboardFilter, { kind: "da
   if (filter.end) {
     const end = parseDateMs(filter.end);
     if (end !== null) {
+      const endExclusive = filter.endInclusive === false;
       const effectiveEnd =
-        isDateOnlyString(filter.end) && filter.endInclusive !== false
-          ? end + DAY_MS - 1
-          : end;
-      const ok = filter.endInclusive === false ? ms >= effectiveEnd : ms <= effectiveEnd;
+        isDateOnlyString(filter.end) && !endExclusive ? end + DAY_MS - 1 : end;
+      const ok = endExclusive ? ms < effectiveEnd : ms <= effectiveEnd;
       if (!ok) return false;
     }
   }
@@ -426,10 +425,20 @@ function aggregateNumeric(
       return numbers.reduce((a, b) => a + b, 0);
     case "avg":
       return numbers.reduce((a, b) => a + b, 0) / numbers.length;
-    case "min":
-      return Math.min(...numbers);
-    case "max":
-      return Math.max(...numbers);
+    case "min": {
+      let min = numbers[0];
+      for (let i = 1; i < numbers.length; i += 1) {
+        if (numbers[i] < min) min = numbers[i];
+      }
+      return min;
+    }
+    case "max": {
+      let max = numbers[0];
+      for (let i = 1; i < numbers.length; i += 1) {
+        if (numbers[i] > max) max = numbers[i];
+      }
+      return max;
+    }
     case "first":
       return numbers[0];
     default:

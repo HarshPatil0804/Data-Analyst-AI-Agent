@@ -13,7 +13,7 @@ const TYPE_BADGE_STYLES: Record<ColumnType, string> = {
   string: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
   boolean: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
   date: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300",
-  empty: "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300",
+  empty: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
 };
 
 export function DataTable({ data, onReset, previewRowCount = 50 }: DataTableProps) {
