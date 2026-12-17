@@ -1,0 +1,11 @@
+--- a/package.json
++++ b/package.json
+@@ -4,7 +4,7 @@
+   "private": true,
+   "version": "1.0.0",
+   "type": "module",
+-  "license": "MIT",
++  "license": "UNLICENSED",
+   "scripts": {
+     "dev": "vite",
+     "build": "tsc -b && vite build",

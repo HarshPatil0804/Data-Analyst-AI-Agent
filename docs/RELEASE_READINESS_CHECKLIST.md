@@ -1,86 +1,79 @@
 # Phase 1 release readiness checklist
 
-Status: **Local release candidate — CONDITIONAL PASS. Production release — BLOCKED pending user-controlled external, manual and legal gates.**
+Status: **Local release candidate — CONDITIONAL PASS. Production release — BLOCKED pending owner-controlled external, manual, licensing/asset and deployment gates.**
 
-Branch: `feature/phase-1-multilingual-voice-bi`. No push/merge/deploy was performed. Preserve `.gitignore`, `index.html`, `src/components/LanguageSelector.tsx` user edits until the user decides to commit or keep them. Detailed final evidence is in `docs/FINAL_RELEASE_APPROVAL.md`.
+Branch: `feature/phase-1-multilingual-voice-bi`. Starting HEAD `84348b791d7719b2cb22ba48eddbd4f8ea7fcee3`; final implementation commit **`e171d9af836876165d96218d8933246646728dc2`** (local only). No push/merge/deploy, root `LICENSE` addition, paid resource, production Supabase access, live LLM call or real microphone activation was performed. Detailed results are in `docs/FINAL_RELEASE_APPROVAL.md` and `docs/FINAL_CODE_REVIEW.md`.
 
-## 1. Local implementation completeness — PASS
+## 1. Final cleanup and local verification — PASS
 
-- [x] Combined dashboard PNG export (charts, geo maps, KPIs, comparisons, targets, tables within 20×12 limit, title, active filters, provenance, light/dark theme colours, loading/blank/error guards, Unicode, localized errors).
-- [x] Printable A4 landscape dashboard layout + browser print-to-PDF support, print summary, hidden controls, light chart rendering during print, table clipping removed in print.
-- [x] Previous-period KPI comparison and optional KPI targets (validation, persistence, memory-only storage, guards).
-- [x] Explicit stale-card removal after dataset replacement; stale snapshots never presented as current.
-- [x] 12-language resources extended and validated; no new dependency; no geographic assets/drill-down change; 169-feature layer and exclusions preserved.
-- [x] Final release fixes: print controls hidden and cards no longer split across pages; confirm and pin dialogs take/trap focus and close with Escape; contrast fixes; keyboard-focusable scrollable table regions; mobile navbar wrapping removes Malayalam overflow; 12-language placeholder audit test added.
+- [x] Starting checkpoint and 3 existing user edits preserved uncommitted (`.gitignore`, `index.html`, `src/components/LanguageSelector.tsx`); exact proposals prepared in `docs/proposed-changes/`.
+- [x] Confirmed unused legacy `public/geo/world-countries.geojson` and `public/geo/india-states.geojson` removed in `e171d9af...`; repository-wide reference check; `dist/geo` absent after clean build; 169-feature country layer, land layer, exclusions and all geographic functionality preserved.
+- [x] Production build audit: no legacy geo assets, no private datasets, no `.env*`, no source maps/docs/TS, no secret-like values; all local asset references resolve; lazy Dashboard/GeoView/geo/DuckDB/xlsx chunks present.
+- [x] Deterministic 1,440-row original synthetic sales replacement plus clean/malformed/non-CSV fixtures prepared under `sample-data/` with origin/hash/use documentation; originals not overwritten; verified by unit test and production browser QA.
+- [x] New original `public/og-image.png` (1200×630) added from `docs/proposed-assets/og-image.svg`; asset paths, favicon/OG rendering, desktop/390 px layout verified on production build; original SVG replacements for favicon/icons/banner proposed without overwriting current files.
+- [x] Code review fixes with regression tests: exclusive date-filter end; large min/max RangeError; SQL LIMIT literal/identifier handling + cap; read-only `REPLACE()` function; stale in-flight answer/cache invalidation on reset/dataset replacement and language change; contrast fixes; voice consent dialog focus trap/Escape/focus restore.
+- [x] Project independence preserved: no Excel Agent/Agensi integration/deps; native CSV/XLS/XLSX/JSON, DuckDB-WASM, Pyodide and data normalization retained; no new dependency added.
+- [x] Clean 30-minute production lifecycle stress test on commit `e171d9af...` with HMR disabled: 1,800 s, 1,957 cycles, 0 operation errors, 0 console/page errors, 0 active object URLs (144/144 revoked), 2 active workers, 2 active observers, heap 25.5→35.1 MB used (max 82.4, post-warmup averages flat ~29.5–30.6 MB), no confirmed progressive leak (not permanent leak-freedom proof).
 
-## 2. Automated and browser verification — PASS for tested scope
+## 2. Automated, build and browser verification — PASS for tested scope
 
-- [x] `npm test`: **464 passed / 44 files** (all 462 previous tests preserved plus 2 new locale placeholder/control audit tests).
+- [x] `npm test`: **473 passed / 46 files** (all 464 existing tests preserved + 9 new regression tests).
 - [x] `npm run typecheck`: 0 errors.
 - [x] `npm run lint`: 0 errors, 11 existing warnings (no new warnings).
-- [x] `npm run build`: passed; entry 497.34 kB / 159.67 kB gzip; dashboard 66.73 kB / 16.97 kB gzip; CSS 30.88 kB / 7.17 kB gzip.
+- [x] `npm run build`: passed in 955 ms; entry 498.93 kB / 160.29 kB gzip; Dashboard 66.73 / 16.97 kB gzip; CSS 30.88 / 7.17 kB gzip.
 - [x] `npm audit` and `npm audit --omit=dev`: 0 vulnerabilities.
-- [x] `node eval/security/static-audit.mjs`: 30/30 static checks.
-- [x] `node eval/chart-browser/run.mjs`, `... geo`, `... engines`: pass.
-- [x] `node eval/chart-browser/dashboard.mjs`: pass (`DASHBOARD QA PASS`).
-- [x] `node eval/chart-browser/final-dashboard.mjs`: pass (`FINAL DASHBOARD QA PASS`).
-- [x] `node eval/chart-browser/benchmark.mjs`: pass (1k/10k/100k × 4/8/12 cards; no console errors).
-- [x] `node eval/chart-browser/final-release.mjs`: pass with strict assertions: light/dark combined PNG visual review, 5-page PDF print review, 100,000-row synthetic export metrics, axe-core desktop/mobile dashboard checks, confirm dialog focus/Escape, 12-language desktop/mobile checks.
-- [x] `node eval/chart-browser/a11y-pages.mjs`: pass: axe-core 0 violations on landing, analyst page, pin dialog; pin dialog focus/Escape; 390 px landing/analyst layouts.
-- [x] Extended 30-minute lifecycle/memory stress test: see `docs/FINAL_RELEASE_APPROVAL.md` and `tmp/g-lifecycle-results.json` for actual counts and metrics. Results are a bounded observation, not proof of permanent leak freedom.
-- [x] Dedicated PDF viewer page-by-page visual review of all 5 pages: page breaks, readability, Unicode, applied filter and hidden controls confirmed.
-- [x] Dark-theme combined PNG visual review completed; no blank chart canvas or clipped content confirmed.
-- [x] 100,000-row synthetic dataset combined PNG export measured; raw rows are not rendered into images/PDFs (table cap remains 20 rows × 12 columns).
-- [x] Automated accessibility audit (axe-core WCAG 2 A/AA + keyboard/focus checks) and 12-language key/placeholder/UI overflow checks. **Actual screen-reader testing and native-speaker review were not performed.**
+- [x] `node eval/security/static-audit.mjs`: 30/30 static checks (static only).
+- [x] `run.mjs`, `run.mjs geo`, `run.mjs engines`, `dashboard.mjs`, `final-dashboard.mjs`, `final-release.mjs`, `a11y-pages.mjs`, `benchmark.mjs`: all pass with 0 console errors.
+- [x] Production synthetic/metadata QA: sales/clean/malformed/non-CSV uploads, mocked analytical answer/chart/pin/dashboard, bundled sample button, OG/favicon asset availability and mobile layout; 0 console errors.
+- [x] Automated axe a11y (landing, analyst, pin dialog, dashboard desktop/mobile), dialog focus/Escape, 12-language keys/placeholders/overflow, light/dark PNG and print-PDF verification pass. **Screen-reader, physical device/print and native-speaker review were not performed.**
 
 ## 3. External service verification — BLOCKED
 
-Exact safe reproducible steps are in `docs/EXTERNAL_VERIFICATION_PROCEDURES.md`. Mocked/static results below are not external verification.
+Exact procedures: `docs/EXTERNAL_VERIFICATION_PROCEDURES.md`. Mocked/static evidence is not live verification.
 
-- [ ] Supabase cross-user read/write/update/delete isolation, clear-all scope, unauthorized/invalid-token and signed-out behavior in an isolated project. Static policies and mocked tests pass; live test **not run**. Use `eval/security/supabase-isolation.mjs` only with synthetic accounts, migration applied, `RUN_ISOLATED_SUPABASE_TEST=yes`, and an isolated localhost/dedicated staging host. Never use production data.
-- [ ] Distributed Upstash limiting: shared 20/60 s budget, concurrent requests across two instances, window expiry, outage fallback, trusted-proxy identity handling. Static review and mocked/in-memory tests pass; live distributed test **not run**; no paid resources consumed.
-- [ ] Live provider smoke tests for Groq, Gemini, Mistral, Cerebras, Cohere: minimum 5 `/api/generate-query` requests (1 per provider, one configured key at a time), synthetic schema/question, check `provider` field and safe executable SQL, check current quota/cost. Mocked response/auth/429/timeout/cancellation/fallback tests pass; **no live calls made**. Env names: `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `CEREBRAS_API_KEY`, `COHERE_API_KEY` (never commit values).
+- [ ] Supabase cross-user isolation, clear-all scope, unauthorized/invalid-token and signed-out behavior in an **isolated** project with synthetic users only (`RUN_ISOLATED_SUPABASE_TEST=yes node eval/security/supabase-isolation.mjs`); never production Supabase/real data.
+- [ ] Distributed Upstash limiting: shared 20/60 s budget, concurrent requests across two instances, expiry, outage fallback, trusted-proxy identity; isolated non-production resources only, no paid resource without approval.
+- [ ] Live provider smokes for Groq, Gemini, Mistral, Cerebras, Cohere: minimum 5 `/api/generate-query` requests (1 per provider, one key at a time, synthetic schema/question, check `provider` and safe SQL, check quota/cost); no live calls made. Env names only: `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `CEREBRAS_API_KEY`, `COHERE_API_KEY`.
 
-## 4. Manual hardware and user verification — BLOCKED
+## 4. Manual hardware and user verification — BLOCKED (NOT RUN)
 
-Concise steps with exact expected outcomes and result-recording columns are in `docs/MANUAL_VERIFICATION_CHECKLIST.md` section 2. All are **NOT RUN** until the user performs them on target devices.
+Steps/outcomes are in `docs/MANUAL_VERIFICATION_CHECKLIST.md` section 2.
 
-- [ ] Real microphone permission, speech recognition in English, Hindi and Marathi, cancellation, unsupported/denied path.
-- [ ] Real speaker playback, voice selection/audio language selection, pause/stop/resume.
-- [ ] Browser compatibility in Chrome, Edge and one other available browser.
-- [ ] Dashboard creation, manual/cross-filtering, PNG export light/dark, browser print-to-PDF, mobile layout (390 px) and theme switching.
-- [ ] Screen-reader testing with a real screen reader (NVDA/VoiceOver/TalkBack) and physical-device mobile/tablet review.
-- [ ] Physical print / PDF viewer A4 landscape inspection on target printer/viewer (automated PDF render review passed; physical print not done).
-- [ ] Native-speaker translation review for all 12 languages; automated checks do not certify translation quality/tone.
+- [ ] Real microphone permission/allow/deny paths, speech recognition (English/Hindi/Marathi), cancellation, unsupported/denied handling.
+- [ ] Real speaker playback, voice/audio language selection, pause/stop/resume.
+- [ ] Browser compatibility (Chrome, Edge, one other available browser).
+- [ ] Dashboard creation (Unicode title), manual/cross-filtering, PNG light/dark, browser print-to-PDF, 390 px mobile layout, theme switching.
+- [ ] Screen-reader testing (NVDA/VoiceOver/TalkBack) and physical device review.
+- [ ] Physical print / PDF viewer A4 landscape inspection on target printer/viewer.
+- [ ] Native-speaker review for all 12 languages.
 
-## 5. Legal and licensing decisions — BLOCKED
+## 5. Legal, licensing and asset decisions — BLOCKED (owner decision)
 
-Detailed per-file rights review and synthetic replacements are in `docs/LICENSING_INVENTORY.md`.
+Per-file inventory: `docs/LICENSING_INVENTORY.md`; asset proposals: `docs/proposed-assets/README.md`; change proposals: `docs/proposed-changes/README.md`.
 
-- [ ] Decide whether to add root `LICENSE` file. `package.json` declares MIT; root LICENSE is absent; no license file was added by verification.
-- [ ] Confirm or replace unverified sample datasets/assets: `public/sample-sales-data.csv`, `sample-data/sample-clean.csv`, `sample-data/sample-malformed.csv`, `sample-data/not-a-csv.txt`, `public/favicon.svg`, `public/icons.svg`, `docs/banner.svg`. Synthetic replacements are prepared at `sample-data/synthetic-sales-data.csv`, `sample-data/synthetic-clean.csv`, `sample-data/synthetic-malformed.csv`; old files were not overwritten.
-- [ ] Remove or replace unused legacy `public/geo/world-countries.geojson` and `public/geo/india-states.geojson` before distribution. They are not referenced by app code but are copied from `public/` into builds; the country file matches the full upstream Natural Earth layer (likely includes the eight excluded countries) and the India states layer is unverified for political-boundary compliance. Do not import unverified geometry.
-- [ ] Preserve `docs/GEOGRAPHIC_DATA_SOURCES.md` notices/hashes and the 169-feature layer excluding India, Pakistan, China, Nepal, Bhutan, Myanmar, Bangladesh and Afghanistan. Do not add unverified political boundaries or claim legal mandate.
-- [ ] Supply `public/og-image.png` or update `index.html` metadata (user edit references `/og-image.png`, but the file is absent). Also review the user `.gitignore` `.env*` pattern because it overrides the earlier `!.env.example` exception.
-- [ ] Review dependency obligations in `docs/LICENSING_INVENTORY.md` (MPL-2.0: pyodide/lightningcss; Apache-2.0: echarts/xlsx/TypeScript/apache-arrow; etc.).
+- [ ] Decide root `LICENSE`: `package.json` declares MIT (`private: true`) but no root `LICENSE`. Proposed proprietary metadata diff (`"UNLICENSED"`, `docs/proposed-changes/package-license-proprietary.diff`) or owner-approved MIT `LICENSE`; if `UNLICENSED` is applied, update the static-audit MIT check. No license file added.
+- [ ] Approve/apply or decline synthetic replacements (`sample-data/synthetic-sales-data.csv` 1,440 rows, `synthetic-clean.csv`, `synthetic-malformed.csv`, `synthetic-not-a-csv.txt`); current user-owned originals remain untouched.
+- [x] Legacy `public/geo/` files removed (resolved). Preserve `docs/GEOGRAPHIC_DATA_SOURCES.md` notices/hashes, 169-feature layer and eight-country exclusion; no unverified boundaries added.
+- [ ] Confirm/replace current unverified `public/favicon.svg`, unused `public/icons.svg`, `docs/banner.svg` using prepared originals under `docs/proposed-assets/` (or remove unused icons sprite); approve/keep/replace new original `public/og-image.png`.
+- [ ] Review/apply `index.html` metadata proposal (absolute production `og:image`/`twitter:image`/`og:url`, 1200×630, alt; confirm final domain) and `.gitignore` ordering proposal (`.env*` before exceptions, add `!.env.local.example`); no secret values exposed.
+- [ ] Preserve dependency obligations (MPL-2.0 pyodide/lightningcss; Apache-2.0 echarts/xlsx/typescript/apache-arrow; xlsx `node_modules/xlsx/LICENSE`; etc.).
 
 ## 6. Production deployment readiness — BLOCKED
 
-- [ ] All external verification gates above pass in authorized isolated environments.
-- [ ] Legal/licensing decisions recorded; root license decision made; sample/SVG/public geo disposition approved by owner.
-- [ ] Real audio/native-speaker/manual checklist signed off by user.
-- [ ] Production environment variables configured (names only): provider keys, optional `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`, optional `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`; never place service-role keys in `VITE_*`.
-- [ ] Decide and execute push/merge/deploy only with explicit user approval. Current branch is local-only.
+- [ ] Owner decisions above recorded; accepted proposals and three user edits reviewed and committed intentionally.
+- [ ] Isolated external verification gates pass; manual/native-speaker checklist signed off.
+- [ ] Production env names configured in Vercel (provider keys; optional `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`; optional `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`); never place service-role keys in `VITE_*`.
+- [ ] Explicit approval to push `feature/phase-1-multilingual-voice-bi`, open/merge PR into `main`, deploy with Vercel, and run deployed synthetic-data smoke test. Current work is local-only.
 
 ## Release gate summary
 
 | Gate | Status |
 |---|---|
-| 1. Local implementation completeness | PASS |
+| 1. Final cleanup and local verification | PASS |
 | 2. Automated and browser verification | PASS (documented limits; not permanent leak proof) |
 | 3. External service verification | BLOCKED (not run) |
-| 4. Manual hardware/native review | BLOCKED (not run) |
-| 5. Legal and licensing decisions | BLOCKED (owner decisions required) |
-| 6. Production deployment readiness | BLOCKED (pending gates above) |
+| 4. Manual/native/device verification | BLOCKED (not run) |
+| 5. Legal/licensing/asset decisions | BLOCKED (owner decisions) |
+| 6. Production deployment | BLOCKED (pending gates above) |
 
-**Do not mark production release PASS while live Supabase isolation, distributed rate limiting, live provider smoke tests, legal/licensing decisions and manual hardware/native-speaker gates remain unverified.**
+**Do not mark production release PASS while live external verification, owner licensing/asset decisions, manual/native-speaker gates and deployment approval remain open.**

@@ -1,5 +1,14 @@
 # Phase 1 final verification report
 
+> **Final cleanup status (17 December 2026) — supersedes older counts/status below where they differ:**
+> - Starting checkpoint `84348b791d7719b2cb22ba48eddbd4f8ea7fcee3`; final implementation commit **`e171d9af836876165d96218d8933246646728dc2`** (local only); documentation commit is local HEAD adding this update. Details: `docs/FINAL_RELEASE_APPROVAL.md` and `docs/FINAL_CODE_REVIEW.md`.
+> - Final verification: **473 tests passed / 46 files** (all 464 previous tests preserved + 9 regression tests), typecheck 0 errors, lint 0 errors / 11 existing warnings, build passed (entry 498.93 kB / 160.29 gzip; Dashboard 66.73 kB / 16.97 gzip; CSS 30.88 / 7.17 gzip), `npm audit` and `--omit=dev` 0 vulnerabilities, static audit 30/30, all browser QA suites passed, production synthetic/metadata QA passed.
+> - Resolved from earlier findings: unused legacy `public/geo/` files were removed after reference check and `dist/geo` is absent; a new original `public/og-image.png` (1200×630) was added and asset references resolve; synthetic sales replacement is now deterministic 1,440 rows (`sample-data/README.md`); `docs/proposed-assets/` and `docs/proposed-changes/` contain owner-review proposals without overwriting user assets/edits.
+> - Clean 30-minute production lifecycle test (HMR disabled, commit `e171d9af...`): 1,800 s, 1,957 cycles, 0 operation errors, 0 console/page errors, 0 active object URLs (144/144 revoked), 2 workers, 2 observers, no confirmed progressive leak; not permanent leak proof. Earlier 21-operation-error run is superseded.
+> - Still BLOCKED: live external verification (isolated Supabase, Upstash, 5 provider smokes), real microphone/speaker/screen-reader/physical-device/native-speaker review, owner root-license/asset/sample decisions, user-edit approval/commit, push/merge/deploy.
+>
+> The sections below are the historical Phase 1 report retained for traceability. Where they mention 462 tests, older commits, unremoved geo files, missing `og-image.png` or 24-row synthetic data, the final cleanup status above applies.
+
 Date: 16 December 2026. Branch: `feature/phase-1-multilingual-voice-bi`. No push, merge, deployment, production Supabase access, paid provider call, real microphone capture or history rewrite was performed. Pre-existing user edits to `.gitignore`, `index.html` and `src/components/LanguageSelector.tsx` remain preserved and uncommitted.
 
 ## Starting checkpoint and final commits

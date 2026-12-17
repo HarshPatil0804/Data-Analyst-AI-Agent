@@ -29,8 +29,11 @@ Release verification browser suites added for the final local candidate:
 ```bash
 node eval/chart-browser/final-release.mjs   # dark/light PNG, 100k export, PDF print mode, axe a11y, dialog focus, 12-language mobile checks
 node eval/chart-browser/a11y-pages.mjs      # axe a11y on landing, analyst page and pin dialog; dialog focus/Escape; 390px layouts
-node eval/chart-browser/lifecycle.mjs       # stress/soak lifecycle test (use LIFECYCLE_MINUTES=30; --smoke for quick check)
+LIFECYCLE_MINUTES=30 LIFECYCLE_REPLACE_MINUTES=5 node eval/chart-browser/lifecycle.mjs  # clean 30-min production-build stress (run npm run build first)
+node eval/chart-browser/lifecycle.mjs --smoke  # ~90 s production-build smoke check
 ```
+
+`lifecycle.mjs` now defaults to the production `dist/` build served by Vite preview on `127.0.0.1:5201` with HMR disabled; `LIFECYCLE_MODE=dev` opts into the dev server for debugging. Do not edit source/config or rebuild during the stress run. Last local clean run (commit `e171d9af...`): 1,800 s, 1,957 cycles, 0 operation/console/page errors, 0 active object URLs; see `docs/FINAL_CODE_REVIEW.md` for metrics and limits. Production synthetic/metadata QA (`tmp/h-synth-meta-qa.mjs`, local helper) passed with 0 console errors; originals remain untouched until owner approval.
 
 `final-release.mjs` requires Playwright and `axe-core` only in ignored `tmp/c-qa`; it writes evidence to ignored `tmp/` and is not a substitute for live external-service or screen-reader testing.
 
@@ -124,7 +127,9 @@ Languages: English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali, Kannada, M
 
 ## 9. Licensing sign-off
 
-- [ ] Decide root project license (`LICENSE` file) — package.json currently declares MIT, file absent.
-- [ ] Confirm sample dataset/fixture ownership and redistribution rights; replace with clearly synthetic approved data if needed.
-- [ ] Confirm geographic asset notices/compliance and brand SVG ownership. See `docs/LICENSING_INVENTORY.md` and `docs/GEOGRAPHIC_DATA_SOURCES.md`.
+- [ ] Decide root project license (`LICENSE` file) — package.json currently declares MIT while no root `LICENSE` exists. Proposal for owner review: `docs/proposed-changes/package-license-proprietary.diff` (`"UNLICENSED"`); no license file was added. Alternative: owner-approved MIT `LICENSE`.
+- [ ] Confirm sample dataset/fixture ownership and redistribution rights. Prepared original synthetic replacements: `sample-data/synthetic-sales-data.csv` (1,440 deterministic rows), `synthetic-clean.csv`, `synthetic-malformed.csv`, `synthetic-not-a-csv.txt`; originals were not overwritten. See `sample-data/README.md`.
+- [x] Legacy unused `public/geo/world-countries.geojson` and `public/geo/india-states.geojson` removed (resolved); `dist/geo` absent. Preserve the 169-feature layer/exclusions and notices in `docs/GEOGRAPHIC_DATA_SOURCES.md`.
+- [ ] Confirm/replace current unverified `public/favicon.svg`, unused `public/icons.svg` and `docs/banner.svg`, or approve prepared original geometric alternatives in `docs/proposed-assets/`. Review new original `public/og-image.png` (1200×630) and apply/confirm the `index.html` metadata proposal (`docs/proposed-changes/index-html.proposed`) with the final production domain; review `.gitignore` ordering proposal (`gitignore.proposed`).
+- [ ] Review dependency obligations in `docs/LICENSING_INVENTORY.md` (MPL-2.0 pyodide/lightningcss; Apache-2.0 echarts/xlsx/typescript/apache-arrow; xlsx `node_modules/xlsx/LICENSE`; etc.).
 - [ ] Legal/licensing approval recorded before production deployment or public redistribution.

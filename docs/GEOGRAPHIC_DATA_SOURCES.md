@@ -1,6 +1,10 @@
 # Geographic data sources
 
-Reviewed 15 December 2026. Only the two Natural Earth derivatives below are included. GeoJSON files supplied by a user belong to that user's local session. This review does not give the project a software license or certify a map for use in every jurisdiction.
+Reviewed 15 December 2026; legacy public asset removal recorded 17 December 2026. Only the two Natural Earth derivatives below are included. GeoJSON files supplied by a user belong to that user's local session. This review does not give the project a software license or certify a map for use in every jurisdiction.
+
+## Removed legacy public files (17 December 2026)
+
+`public/geo/world-countries.geojson` (838,726 bytes; full upstream Admin-0 input) and `public/geo/india-states.geojson` (192,640 bytes; Natural Earth-style Admin-1 for India) were confirmed unused by app code, tests, runtime configuration and browser QA, then removed from the repository and production build in local commit `e171d9af836876165d96218d8933246646728dc2`. A fresh build has no `dist/geo/` directory and no references to either file. The restricted 169-feature country layer, background land layer, eight-country exclusion (India, Pakistan, China, Nepal, Bhutan, Myanmar, Bangladesh, Afghanistan), geographic filtering/state, user GeoJSON import and all four geographic chart families are unchanged. No new geometry was added; do not re-import the removed unfiltered layers.
 
 ## Distributed data
 

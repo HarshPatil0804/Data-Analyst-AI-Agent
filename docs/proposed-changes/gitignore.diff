@@ -1,0 +1,20 @@
+--- a/.gitignore
++++ b/.gitignore
+@@ -32,9 +32,11 @@
+ .env.development.local
+ .env.production.local
+ .env.test.local
++.env*
+ 
+-# Allow examples
++# Allow examples (must come after .env*)
+ !.env.example
++!.env.local.example
+ 
+ # ==========================
+ # Testing
+@@ -103,4 +105,3 @@
+ *.duckdb
+ *.wal
+ .vercel
+-.env*
