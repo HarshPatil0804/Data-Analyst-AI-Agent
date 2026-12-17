@@ -73,9 +73,9 @@ check("Built-in country layer has 169 features", world.features.length === 169, 
 check("Excluded political entities are absent from built-in country layer", excluded.every((c) => !names.has(c)));
 
 // Licensing status and project license (must not be invented).
-check("Root LICENSE file status recorded", exists("LICENSE") ? "license file present" : "no root LICENSE file (package.json declares MIT; user decision required)");
+check("Root LICENSE file status recorded", exists("LICENSE") ? "license file present" : "no root LICENSE file (owner selected UNLICENSED)");
 const pkg = JSON.parse(read("package.json"));
-check("package.json license field", pkg.license === "MIT", pkg.license);
+check("package.json license field", pkg.license === "UNLICENSED" && JSON.parse(read("package-lock.json")).packages[""].license === pkg.license, pkg.license);
 check("Samples are isolated under sample-data/public for rights review", exists("sample-data/sample-clean.csv") && exists("public/sample-sales-data.csv"));
 
 const failed = checks.filter((c) => !c.pass);

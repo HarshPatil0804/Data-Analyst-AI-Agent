@@ -1,6 +1,10 @@
 # Third-Party Dependency License Inventory
 
-## 17 December decision update · BLOCKED
+## Owner decision · 17 December 2026
+
+UNLICENSED metadata approved and applied in both package files. The owner approved all four synthetic samples, original favicon, banner and social image. The unused sprite was removed. Upstream notices remain applicable. Earlier reviews below describe the pre-approval state.
+
+## Historical decision review
 
 Both package metadata entries still say MIT and no root LICENSE exists. The [corrected proposal](proposed-changes/package-license-proprietary.diff) updates both root entries only if authorized. UNLICENSED metadata alone does not constitute a complete proprietary agreement. An open-source alternative needs explicit owner selection. Preserve upstream notices under either choice.
 

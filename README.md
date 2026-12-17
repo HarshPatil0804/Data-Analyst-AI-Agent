@@ -167,7 +167,7 @@ This is a **verified local release candidate, not a production-cleared release**
 - Combined PNG export caps tables at 20 rows × 12 columns and supports active-dashboard layouts up to 16,000 px canvas dimensions. Print/PDF is browser print-to-PDF, not a generated PDF file.
 - KPI comparisons cover metric cards only with UTC date-only ranges (no fiscal calendars or timezone conversion). Targets are user-entered only; percent targets use percentage points.
 - Geographic built-in country layer has 169 features and excludes India, Pakistan, China, Nepal, Bhutan, Myanmar, Bangladesh and Afghanistan. No geographic drill-down or unverified boundaries are included. Coordinate maps, local GeoJSON import and documented matching remain available. See [docs/GEOGRAPHIC_DATA_SOURCES.md](docs/GEOGRAPHIC_DATA_SOURCES.md).
-- **Licensing:** `package.json` declares MIT, but no root `LICENSE` file exists; no license was added without approval. Dependency licenses are inventoried in [docs/LICENSING_INVENTORY.md](docs/LICENSING_INVENTORY.md) (including MPL-2.0 and Apache-2.0 components). Sample dataset/fixture redistribution rights, geographic asset notices and brand SVG ownership need owner confirmation before public redistribution.
+- Software metadata is UNLICENSED. The owner approved the bundled synthetic samples and original project artwork. Preserve [third-party notices](docs/LICENSING_INVENTORY.md) and [geographic data attribution](docs/GEOGRAPHIC_DATA_SOURCES.md).
 
 ## Deployment
 

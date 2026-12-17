@@ -1,5 +1,11 @@
 # Release handover · 17 December 2026
 
+## Owner update · 17 December 2026
+
+A–I approved and applied. The existing repository homepage is https://data-analyst-ai-agent-nu.vercel.app and GitHub links production main e604045 to data-analyst9/data-analyst-ai-agent deployment 39QaiSGhXr6aB23xAmxcGhg972Qh. Retain that deployment for rollback. Verify Vercel environment separation before push. J–L authorized only on isolated, verified free resources with a maximum of 131 limiter requests and one generation per provider. M remains pending. No merge authorization.
+
+## Historical preparation checkpoint
+
 **BLOCKED for distribution.** No owner decisions are recorded. The next action is one A–M response below. No remote write, remote service verification, microphone use, license change or replacement of originals occurred.
 
 Started at `e5911d5f049df5f64082aed73ca0a5a7dfb7e46a` on `feature/phase-1-multilingual-voice-bi`. Verified ancestry of `84348b7` and `e171d9a`. Verified preparation commit **ccc99c352f22fb1695fa02ef28b52a9ab6ccf554**. The subsequent documentation-only commit is identified by `git log -1 --format=%H -- docs/CODEX_FINAL_HANDOVER.md`. No final approved application SHA yet. Tests include the existing three unstaged edits. Repeat against the exact approved commit before release.

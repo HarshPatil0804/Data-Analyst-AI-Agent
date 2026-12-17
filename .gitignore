@@ -32,9 +32,11 @@ pnpm-debug.log*
 .env.development.local
 .env.production.local
 .env.test.local
+.env*
 
-# Allow examples
+# Allow examples (must come after .env*)
 !.env.example
+!.env.local.example
 
 # ==========================
 # Testing
@@ -102,3 +104,4 @@ tmp/
 # ==========================
 *.duckdb
 *.wal
+.vercel

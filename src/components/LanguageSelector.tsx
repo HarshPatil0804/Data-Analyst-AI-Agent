@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { SUPPORTED_LANGUAGES, isLanguageCode, type LanguageCode } from "../lib/language";
+import { SUPPORTED_LANGUAGES, isLanguageCode } from "../lib/language";
 import { useLanguage } from "../contexts/LanguageContext";
 
 interface LanguageSelectorProps {
