@@ -1,5 +1,57 @@
 # External verification procedures
 
+## Controlled Windows runs for this handover
+
+**BLOCKED** pending explicit scope and quota approval. These commands supersede the illustrative requests below. Do not run both. No secrets belong in arguments or chat.
+
+Start the local API in a disposable checkout free of real environment files. Vite loads all environment entries, so start from clean shells and supply only the authorized variables. Run each required process in its own terminal. Use only the first for provider checks.
+
+```powershell
+npm run dev -- --host 127.0.0.1 --port 3101 --strictPort
+npm run dev -- --host 127.0.0.1 --port 3102 --strictPort
+```
+
+### Supabase
+
+Use two new confirmed synthetic users with empty history and no concurrent sessions. Check that SELECT and DELETE use `auth.uid() = user_id`, INSERT checks the same expression and no UPDATE or other broad policy exists. Supply the shell variables in section 1. For staging only, independently verify the isolated HTTPS origin and set `ISOLATED_STAGING_ORIGIN` to that exact origin without a trailing slash. Verify isolation before setting the run flag. Choose one command.
+
+```powershell
+$env:RUN_ISOLATED_SUPABASE_TEST='yes'
+node eval/security/supabase-isolation.mjs
+# Staging alternative only
+# node eval/security/supabase-isolation.mjs --allow-staging
+```
+
+Require exit 0 and all checks, including denial of owner updates. A transport failure or server error is inconclusive and fails the run. Local sign-out tests client state only. Separately retain a synthetic session in memory with auto-refresh disabled until its actual expiry, then use that expired bearer on a select and synthetic insert. Require 401 and no write. If unsupported, record the limitation. Check both histories for leftovers even after an interrupted run, remove test rows and temporary accounts in the isolated project, end sessions and close the temporary shell.
+
+### Rate limit
+
+Use two isolated loopback instances of the project API on ports 3101 and 3102 with the same dedicated empty test Redis database and no provider credentials. Verify that the local adapters preserve the harness's simulated trusted headers. Each process checks memory first, then Upstash. A single instance can mask Redis failure. Observe sanitized instance logs for shared rejections from Upstash and confirm test database activity. Timeouts or fallback during healthy tests invalidate distributed evidence.
+
+```powershell
+$env:AUTHORIZED_ISOLATED_CHECK='limits'
+node eval/security/isolated-http.mjs limits
+# Only after switching 3101 to the isolated outage scenario below
+$env:AUTHORIZED_ISOLATED_CHECK='outage'
+node eval/security/isolated-http.mjs outage
+```
+
+Healthy run uses 110 empty JSON requests. Sequential 21, concurrent 25, expiration 22 including 65 seconds idle, two independent identities 42. Expect 400 before limiting, the documented 429 thereafter, exactly 20 concurrent admissions and restored capacity. For outage restart only 3101 with a deliberately invalid disposable test token and no real credentials. Require memory fallback logs and 20 validation errors then one 429. Total 131 API requests, billed Redis operations may differ due to analytics and retries. Verify quota and costs before starting. Separately inspect approved proxy configuration for header overwriting and direct access restrictions. Local header precedence cannot prove deployed trust. Restore configuration, let test windows expire, remove isolated analytics/test keys if authorized, revoke test tokens and stop both processes.
+
+### AI providers
+
+Run one line at a time with only the corresponding server key in section 3 enabled on the isolated 3101 instance. Restart between keys. Verify current model access, free allowance and billing before each call. Use no Redis or other API keys. No retries, summaries or insights.
+
+```powershell
+$env:AUTHORIZED_ISOLATED_CHECK='groq'; node eval/security/isolated-http.mjs groq
+$env:AUTHORIZED_ISOLATED_CHECK='gemini'; node eval/security/isolated-http.mjs gemini
+$env:AUTHORIZED_ISOLATED_CHECK='mistral'; node eval/security/isolated-http.mjs mistral
+$env:AUTHORIZED_ISOLATED_CHECK='cerebras'; node eval/security/isolated-http.mjs cerebras
+$env:AUTHORIZED_ISOLATED_CHECK='cohere'; node eval/security/isolated-http.mjs cohere
+```
+
+Five POSTs total. The runner checks identity and simple SUM SQL without printing or evaluating output. For each response inspect locally for safe explanation, valid chart or null, and no credential disclosure. Validate the accepted query through the local SQL validator and DuckDB on the revenue column of `sample-data/synthetic-clean.csv` using a local replay with external APIs blocked. Require one value **6950**. Reject unexpected SQL, rerouting or additional requests. Record only sanitized status and cost. Clear the flag, stop the runtime and revoke test keys.
+
 Status: **NOT RUN during final release verification.** The checks below require user authorization, isolated test resources and/or credentials. No live AI provider request, production Supabase access, Upstash test resource or paid service was created or called during the local verification. Mocked/static test results are not external-service verification.
 
 Safety rules for every section:
@@ -61,7 +113,7 @@ Manual UI and unauthorized-request checks in the same isolated project:
 - Sign in as synthetic A. Ask one harmless synthetic question. Open History and confirm one entry for A. Sign in as synthetic B and confirm A's entry is not visible. Delete one B entry; confirm A's entries remain. Run Clear all as B; confirm A's entries remain and B's clear-all removes only B rows.
 - Send a REST select with the anon key and no user JWT to the isolated `/rest/v1/conversation_history?select=id`; confirm zero rows or permission error, not data.
 - Send a request with a deliberately invalid bearer token; confirm rejection/empty result and that the token is not logged.
-- Sign out or wait for the synthetic session to expire; repeat an insert/select and confirm rejection.
+- Wait for the synthetic session to expire; repeat an insert/select and confirm rejection.
 - Record: project is isolated? yes/no; migration version; user IDs (not passwords); each check result; cleanup done.
 
 Pass criteria: every script check and manual isolation check must pass, no cross-user read/write/update/delete occurs, clear-all affects only the caller, and no synthetic row remains after cleanup. Any cross-user access is a release blocker.
@@ -75,7 +127,7 @@ Required environment variable names (never values):
 | `UPSTASH_REDIS_REST_URL` | Dedicated isolated test database REST URL |
 | `UPSTASH_REDIS_REST_TOKEN` | Isolated test database token |
 
-Use only an existing isolated free/test Upstash database with explicit approval, or an approved non-production test resource. Do not create paid resources or use production credentials. The limiter is shared by `/api/generate-query`, `/api/generate-answer-summary` and `/api/generate-insights`: **20 requests per 60 seconds per client IP**. Upstash is authoritative when configured; if it errors, production uses the per-instance in-memory fallback.
+Use only an existing isolated free/test Upstash database with explicit approval, or an approved non-production test resource. Do not create paid resources or use production credentials. The limiter is shared by `/api/generate-query`, `/api/generate-answer-summary` and `/api/generate-insights`: **20 requests per 60 seconds per client IP**. The memory cap runs first, then Upstash when configured; if it errors, production uses the per-instance in-memory fallback.
 
 Test steps (each request can send `{}` as the body: rate limiting runs before validation, so the smoke does not invoke an AI provider):
 

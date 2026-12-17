@@ -1,11 +1,14 @@
 --- a/package.json
 +++ b/package.json
-@@ -4,7 +4,7 @@
-   "private": true,
-   "version": "1.0.0",
-   "type": "module",
+@@ -16,3 +16,3 @@
+   "author": "Harsh Patil",
 -  "license": "MIT",
 +  "license": "UNLICENSED",
-   "scripts": {
-     "dev": "vite",
-     "build": "tsc -b && vite build",
+   "repository": {
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -9,3 +9,3 @@
+       "version": "1.0.0",
+-      "license": "MIT",
++      "license": "UNLICENSED",
+       "dependencies": {

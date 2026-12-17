@@ -1,5 +1,29 @@
 # Manual verification checklist
 
+## Owner run sheet · 17 December 2026
+
+**BLOCKED** until results are recorded. Use a clean browser profile, HTTPS or localhost, synthetic-clean.csv and a mocked or separately approved API. Never submit extra prompts against the five-call budget. Record tester, date, browser version, device, OS and PASS or BLOCKED with symptoms for each row.
+
+| # | Action | Expected result |
+|---|---|---|
+|1|Open /app. Start voice, cancel consent, retry and allow, then test denial in a second profile.|No capture before consent. Denial leaves typing available. Stop clears the mic indicator.|
+|2|Choose English and say “What is total revenue?”|Editable English transcript matches speech.|
+|3|Choose Hindi and say “कुल राजस्व कितना है?”|Correct editable Hindi transcript.|
+|4|Choose Marathi and say “एकूण महसूल किती आहे?”|Correct editable Marathi transcript.|
+|5|Cancel midway through a new utterance.|Listening stops without submitting.|
+|6|Play the total revenue answer, pause or resume where supported, then stop.|Audible matching answer, then silence.|
+|7|Switch audio from English to Marathi and replay.|Matching installed voice or clear unavailable state. Numbers stay unchanged.|
+|8|Pin total revenue to a new dashboard named बिक्री QA.|Dashboard opens with KPI 6,950.|
+|9|Ask for revenue by region as bars, pin to the same dashboard.|Two distinct cards with four regions in the chart.|
+|10|Click North then reset.|KPI changes to 2,400 then 6,950.|
+|11|Export image and open the PNG.|Title and both cards readable without clipping.|
+|12|Print to PDF in A4 landscape with a filter active. Inspect all pages.|Filter shown, light background, each card once, controls hidden.|
+|13|At 390 px width repeat navigation and filtering in Tamil.|Usable taps, wrapping labels, no page overflow.|
+|14|Switch light/dark, reload, export again.|Theme persists, chart labels and focus remain legible.|
+|15|Repeat upload, pin, filter and exports in Chrome, Edge and Firefox or Safari.|Same totals and usable exports. Record unsupported voice capabilities separately.|
+
+Record separate results for NVDA or VoiceOver navigation and dialog announcements, physical phone portrait/landscape, paper print readability if applicable, and native-speaker review for each of the twelve locales below.
+
 Use only with explicit authorization and non-production/synthetic data where indicated. Record tester, date, browser/OS, and pass/fail notes. Do not paste secrets or real user data into issues/logs.
 
 ## 1. Local automated/browser reproduction

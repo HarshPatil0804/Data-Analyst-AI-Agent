@@ -18,6 +18,7 @@
       property="og:description"
       content="Upload a CSV, ask questions in plain English, get a real executed-and-verified answer — never a guess."
     />
+    <link rel="canonical" href="https://ai-data-analyst-agent-one.vercel.app/" />
     <meta property="og:url" content="https://ai-data-analyst-agent-one.vercel.app/" />
     <meta property="og:image" content="https://ai-data-analyst-agent-one.vercel.app/og-image.png" />
     <meta property="og:image:width" content="1200" />

@@ -57,12 +57,13 @@ Exact proposed diff against the current working tree (`index-html-metadata.diff`
 ```diff
 --- a/index.html
 +++ b/index.html
-@@ -18,8 +18,11 @@
+@@ -18,8 +18,12 @@
        property="og:description"
        content="Upload a CSV, ask questions in plain English, get a real executed-and-verified answer — never a guess."
      />
 -    <meta property="og:url" content="https://github.com/HarshPatil0804/Data-Analyst-AI-Agent" />
 -    <meta property="og:image" content="/og-image.png" />
++    <link rel="canonical" href="https://ai-data-analyst-agent-one.vercel.app/" />
 +    <meta property="og:url" content="https://ai-data-analyst-agent-one.vercel.app/" />
 +    <meta property="og:image" content="https://ai-data-analyst-agent-one.vercel.app/og-image.png" />
 +    <meta property="og:image:width" content="1200" />
@@ -71,7 +72,7 @@ Exact proposed diff against the current working tree (`index-html-metadata.diff`
  
      <!-- Twitter card -->
      <meta name="twitter:card" content="summary_large_image" />
-@@ -28,7 +31,8 @@
+@@ -28,7 +32,8 @@
        name="twitter:description"
        content="Upload a CSV, ask questions in plain English, get a real executed-and-verified answer — never a guess."
      />
@@ -83,7 +84,7 @@ Exact proposed diff against the current working tree (`index-html-metadata.diff`
      <div id="root"></div>
 ```
 
-The base URL `https://ai-data-analyst-agent-one.vercel.app` is the committed production origin from the previous `index.html`; the owner must confirm the final deployment domain before applying. If the final domain differs, replace that base in both image URLs and `og:url` (and in `index-html.proposed`). Apply after owner approval: `cp docs/proposed-changes/index-html.proposed index.html`, then rebuild and rerun metadata QA.
+The base URL `https://ai-data-analyst-agent-one.vercel.app` is an unconfirmed historical origin from the previous `index.html`; the owner must confirm the final deployment domain before applying. If the final domain differs, replace that base in the canonical link, both image URLs and `og:url` (and in `index-html.proposed`). Apply after owner approval: `cp docs/proposed-changes/index-html.proposed index.html`, then rebuild and rerun metadata QA.
 
 ## 3. Root license metadata — `package-license-proprietary.diff`
 
@@ -94,15 +95,18 @@ For a proprietary/unlicensed project, the proposed exact diff is:
 ```diff
 --- a/package.json
 +++ b/package.json
-@@ -4,7 +4,7 @@
-   "private": true,
-   "version": "1.0.0",
-   "type": "module",
+@@ -16,3 +16,3 @@
+   "author": "Harsh Patil",
 -  "license": "MIT",
 +  "license": "UNLICENSED",
-   "scripts": {
-     "dev": "vite",
-     "build": "tsc -b && vite build",
+   "repository": {
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -9,3 +9,3 @@
+       "version": "1.0.0",
+-      "license": "MIT",
++      "license": "UNLICENSED",
+       "dependencies": {
 ```
 
 Alternative if the owner chooses MIT: keep `"license": "MIT"` and add an owner-approved root `LICENSE` containing the MIT license text. All mandatory third-party license notices (`node_modules/xlsx/LICENSE`, dependency license metadata, `docs/LICENSING_INVENTORY.md`) must be preserved either way. If `UNLICENSED` is applied, update the license check in `eval/security/static-audit.mjs` (it currently expects `pkg.license === "MIT"`) and rerun the audit.
