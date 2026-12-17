@@ -1,5 +1,9 @@
 # Final release approval
 
+## 17 December update · BLOCKED
+
+Use the [current decision record and promotion procedure](CODEX_FINAL_HANDOVER.md) for this checkpoint. No A–M approvals recorded. The prior implementation evidence below remains historical. The local distribution check rejects the original assets and incomplete social metadata. Preserve all three unstaged edits pending explicit approval.
+
 Date: 17 December 2026
 
 Branch: `feature/phase-1-multilingual-voice-bi`

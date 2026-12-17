@@ -1,5 +1,11 @@
 # Third-Party Dependency License Inventory
 
+## 17 December decision update · BLOCKED
+
+Both package metadata entries still say MIT and no root LICENSE exists. The [corrected proposal](proposed-changes/package-license-proprietary.diff) updates both root entries only if authorized. UNLICENSED metadata alone does not constitute a complete proprietary agreement. An open-source alternative needs explicit owner selection. Preserve upstream notices under either choice.
+
+The replacement dataset formulas, fixture hashes and PNG identity were rechecked. The proposed geometric artwork rendered locally. These checks support the documented provenance but cannot establish ownership. The current unused sprite includes third-party brand symbols. Removal is recommended. Original sample and artwork clearance remains pending under [A–I](CODEX_FINAL_HANDOVER.md).
+
 Generated from package-lock.json. Root package license field: **MIT**; root LICENSE file: **absent (user decision required; no license file added by verification)**. A proposed proprietary metadata diff (`"license": "UNLICENSED"`) is in `docs/proposed-changes/package-license-proprietary.diff` for owner review; applying it also requires updating the static-audit MIT check.
 
 | Declared license | Package count | Packages |

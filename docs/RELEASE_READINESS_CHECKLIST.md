@@ -1,5 +1,12 @@
 # Phase 1 release readiness checklist
 
+## 17 December release gate · BLOCKED
+
+- **PASS** for automated regression, build, audits and browser QA in the tested working tree.
+- **CONDITIONAL PASS** for corrected proposals tested in isolation. Keep current dist local.
+- **BLOCKED** on [A–M decisions and evidence](CODEX_FINAL_HANDOVER.md), then rerun checks on the approved SHA. Require both the offline verification tests and the distribution check before publication.
+- **NOT APPLICABLE** to repeat the previous stress session for documentation and verification scripts alone.
+
 Status: **Local release candidate — CONDITIONAL PASS. Production release — BLOCKED pending owner-controlled external, manual, licensing/asset and deployment gates.**
 
 Branch: `feature/phase-1-multilingual-voice-bi`. Starting HEAD `84348b791d7719b2cb22ba48eddbd4f8ea7fcee3`; final implementation commit **`e171d9af836876165d96218d8933246646728dc2`** (local only). No push/merge/deploy, root `LICENSE` addition, paid resource, production Supabase access, live LLM call or real microphone activation was performed. Detailed results are in `docs/FINAL_RELEASE_APPROVAL.md` and `docs/FINAL_CODE_REVIEW.md`.

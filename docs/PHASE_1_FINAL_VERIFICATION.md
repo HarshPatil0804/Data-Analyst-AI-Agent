@@ -1,5 +1,9 @@
 # Phase 1 final verification report
 
+## 17 December follow-up · PASS for local regression
+
+At preparation checkpoint ccc99c3 with three owner edits present, 473 tests across 46 files passed, typecheck and build passed, lint reported 11 warnings and zero errors, both audits returned zero findings and static checks passed 30/30. Three additional Node verification tests passed. All eight browser suites passed including two successful reruns. See [handover](CODEX_FINAL_HANDOVER.md) for initial failures, synthetic upload results and outstanding distribution, manual and live verification gates.
+
 > **Final cleanup status (17 December 2026) — supersedes older counts/status below where they differ:**
 > - Starting checkpoint `84348b791d7719b2cb22ba48eddbd4f8ea7fcee3`; final implementation commit **`e171d9af836876165d96218d8933246646728dc2`** (local only); documentation commit is local HEAD adding this update. Details: `docs/FINAL_RELEASE_APPROVAL.md` and `docs/FINAL_CODE_REVIEW.md`.
 > - Final verification: **473 tests passed / 46 files** (all 464 previous tests preserved + 9 regression tests), typecheck 0 errors, lint 0 errors / 11 existing warnings, build passed (entry 498.93 kB / 160.29 gzip; Dashboard 66.73 kB / 16.97 gzip; CSS 30.88 / 7.17 gzip), `npm audit` and `--omit=dev` 0 vulnerabilities, static audit 30/30, all browser QA suites passed, production synthetic/metadata QA passed.
