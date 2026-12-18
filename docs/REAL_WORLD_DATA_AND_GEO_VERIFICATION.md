@@ -17,7 +17,7 @@ The confirmed real-world failures were reproduced with a deterministic 1,977-row
 - Latin-script language detection no longer triggers on substrings such as `que` inside `unique` or `region`; explicit response language wins and is preserved across provider fallback.
 - Dashboard aggregation uses normalized numeric parsing and case-insensitive geographic grouping/filtering.
 
-All automated checks passed on the final tree: 511/511 unit/API tests (54 files), zero TypeScript errors (standard and Vercel-compatible), zero lint errors (11 pre-existing warnings), 3/3 security tests, 31/31 static audit checks, 0 npm vulnerabilities, production build and distribution check passed. Browser QA passed for existing chart, geographic, engine/Pyodide and dashboard suites plus a new 13-question real-world acceptance run (0 `/api/generate-query` calls). Live provider quality, deployed Vercel preview inspection and India choropleth geometry remain unverified; verdict is **CONDITIONAL PASS**.
+All automated checks passed on the final tree: 512/512 unit/API tests (54 files), zero TypeScript errors (standard and Vercel-compatible), zero lint errors (11 pre-existing warnings), 3/3 security tests, 31/31 static audit checks, 0 npm vulnerabilities, production build and distribution check passed. Browser QA passed for existing chart, geographic, engine/Pyodide and dashboard suites plus a new 13-question real-world acceptance run (0 `/api/generate-query` calls). Live provider quality, deployed Vercel preview inspection and India choropleth geometry remain unverified; verdict is **CONDITIONAL PASS**.
 
 ## 2. Confirmed root causes
 
@@ -45,6 +45,7 @@ All automated checks passed on the final tree: 511/511 unit/API tests (54 files)
 - `language.ts` + `api/_lib/validation.ts` + `api/generate-query.ts`: whole-token Latin markers and stronger response-language instruction.
 - `dashboardEngine.ts`: numeric normalization through shared parser; case/whitespace-normalized grouping and filters for geographic dimension columns while preserving non-geographic labels and short acronyms.
 - `useAskQuestion.ts`, `answerCache.ts`, `AnswerCard.tsx`: local-plan wiring, cache key/result metadata, local attribution badge.
+- Post-verification hardening: tightened local intent matching so compound/non-geographic/non-IQR questions are not intercepted, explicit column name selection for distinct queries, and replaced the unmocked invalid-key Groq request in `tests/api/apiSecurity.test.ts` with a mocked route-429 test that asserts the provider is never called.
 
 ## 4. Files modified
 
@@ -140,8 +141,8 @@ All bundled sources are Natural Earth v5.1.2 derivatives (public domain, commerc
 
 | Suite | Before | After |
 |---|---:|---:|
-| Application/API Vitest tests | 473 passed | 511 passed (54 files) |
-| New regression tests | 0 | 38 (numeric 7, semantic 3, real-world regression 13, SQL recovery 3, orchestrator local/recovery 4, provider/language fallback 4, dashboard real-world 3, performance 1) |
+| Application/API Vitest tests | 473 passed | 512 passed (54 files) |
+| New regression tests | 0 | 39 (numeric 7, semantic 3, real-world regression 14, SQL recovery 3, orchestrator local/recovery 4, provider/language fallback 4, dashboard real-world 3, performance 1) |
 | Security verification tests | 3 passed | 3 passed |
 | Static security audit | 31/31 | 31/31 |
 | Browser chart/geo/engines/dashboard/real-world | passed | all passed |
@@ -171,18 +172,20 @@ Node/Vitest local machine, single run, synthetic fixture-shaped rows:
 
 ## 18. Initial and deferred bundle-size comparison
 
-Final production build (`npm run build`):
+Baseline was rebuilt from previous verified commit `9d3af6f` in an isolated temporary worktree with the same Node.js version, `npm ci` dependencies and build configuration. Active branch files were not modified during that build.
 
-| Asset | Raw | Gzip | Loading |
-|---|---:|---:|---|
-| `index-*.js` (initial app entry) | 561.65 kB | 180.38 kB | Initial (existing >500 kB warning) |
-| `GeoView-*.js` | 70.98 kB | 24.70 kB | Lazy chart path |
-| `geoCityData-*.js` | 120.75 kB | 38.38 kB | Lazy on first geographic city lookup |
-| `geoLand-*.js` | 126.32 kB | 49.82 kB | Lazy map path |
-| `geoWorld-*.js` | 257.95 kB | 98.65 kB | Lazy choropleth path |
-| `DashboardPage-*.js` | 66.74 kB | 16.98 kB | Lazy route |
+| Asset | Baseline raw / gzip | Current raw / gzip | Delta |
+|---|---:|---:|---:|
+| Initial `index-*.js` | 499,006 / 158,901 B | 562,756 / 179,256 B | +63,750 B (+12.8%) raw; +20,355 B (+12.8%) gzip |
+| Lazy `GeoView-*.js` | 75,171 / 26,350 B | 70,983 / 24,497 B | -4,188 B (-5.6%) raw; -1,853 B gzip |
+| Lazy `geoCityData-*.js` | none | 120,758 / 37,929 B | +120,758 B raw; +37,929 B gzip deferred |
+| Lazy `geoLand-*.js` | 126,323 / 48,856 B | 126,323 / 48,856 B | unchanged |
+| Lazy `geoWorld-*.js` | 257,959 / 97,027 B | 257,959 / 97,027 B | unchanged |
+| Lazy `DashboardPage-*.js` | 66,735 / 16,903 B | 66,742 / 16,912 B | +7 B raw; +9 B gzip |
+| Total distribution (41 vs 40 files) | 3,095,969 / 1,129,374 B | 3,274,799 / 1,185,831 B | +178,830 B (+5.8%) raw; +56,457 B (+5.0%) gzip |
+| Total JavaScript | 2,770,438 / 884,616 B | 2,950,765 / 941,094 B | +180,327 B raw; +56,478 B gzip |
 
-A pre-change bundle measurement was not captured in this work session, so an exact deltas comparison is not claimed. The city reference is isolated in its own lazy chunk and is not part of the initial entry; initial entry size still includes the new normalization/profiling/planning modules.
+Gzip values in the table are measured by compressing each built file with Node zlib default level; the build log reports slightly different rounded figures. The city reference is isolated in its own lazy chunk and is not part of the initial entry. Initial entry growth is +12.8% from the new normalization, profiling, SQL recovery and local planning modules; no large mandatory initial download was added.
 
 ## 19. Remaining known limitations
 
@@ -210,8 +213,10 @@ A pre-change bundle measurement was not captured in this work session, so an exa
 - `b8b3cce` — `fix: normalize real-world numeric values and profile semantics deterministically`
 - `247778f` — `feat: resolve offline city coordinates and plan local analyses safely`
 - `f066946` — `test: add synthetic real-world sales regressions and browser acceptance`
-- Documentation commit containing this report: current branch HEAD (SHA reported in the final handoff message).
-- Previous remote HEAD remains `9d3af6f1db31d7fd1d0eba1f9271d28b20005003`; nothing was pushed or merged.
+- `cfff866` — `docs: record real-world data, geography and verification results`
+- `8ef1fae` — `fix: tighten local intent matching and isolate rate-limit test`
+- Documentation update commit containing the bundle comparison and 512-test count: branch HEAD after this report update (SHA reported in the final handoff message).
+- Previous remote HEAD before the approved feature-branch push: `9d3af6f1db31d7fd1d0eba1f9271d28b20005003` (no merge, no force-push).
 
 ## 22. Release readiness verdict
 
