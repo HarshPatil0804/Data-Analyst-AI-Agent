@@ -1,7 +1,19 @@
 import Papa from "papaparse";
 import type { ColumnType, ParsedCsv } from "./csv.js";
+import { parseNumericLike, type NumericKind } from "./numericNormalization.js";
 
 export type ScalarValue = string | number | boolean | null;
+
+export interface ColumnProvenance {
+  name: string;
+  type: ColumnType;
+  missingCount: number;
+  invalidCount: number;
+  ambiguousCount: number;
+  normalizedNumericCount: number;
+  numericKinds: Partial<Record<NumericKind, number>>;
+  transformations: string[];
+}
 
 export interface NormalizedDataset {
   columns: { name: string; type: ColumnType }[];
@@ -9,7 +21,11 @@ export interface NormalizedDataset {
   rows: ScalarValue[][];
   /** Non-fatal conversion issues found while normalizing. */
   warnings: string[];
+  /** Per-column cleaning decisions and counts. Original parsed rows are never modified. */
+  provenance: ColumnProvenance[];
 }
+
+const MAX_ROW_WARNINGS_PER_COLUMN = 5;
 
 function canonicalDate(value: string): string | null {
   const trimmed = value.trim();
@@ -37,30 +53,64 @@ function canonicalDate(value: string): string | null {
   return date.toISOString().slice(0, 10);
 }
 
+interface ConvertContext {
+  warnings: string[];
+  warningCounts: Map<string, number>;
+  provenance: ColumnProvenance;
+}
+
+function warnOnce(ctx: ConvertContext, message: string): void {
+  const count = (ctx.warningCounts.get(ctx.provenance.name) ?? 0) + 1;
+  ctx.warningCounts.set(ctx.provenance.name, count);
+  if (count <= MAX_ROW_WARNINGS_PER_COLUMN) ctx.warnings.push(message);
+}
+
 function convertCell(
   value: string,
   type: ColumnType,
   rowNumber: number,
   columnName: string,
-  warnings: string[]
+  ctx: ConvertContext
 ): ScalarValue {
-  if (value === undefined || value === null || value === "") return null;
+  if (value === undefined || value === null || String(value).trim() === "") {
+    ctx.provenance.missingCount += 1;
+    return null;
+  }
+  const provenance = ctx.provenance;
   switch (type) {
     case "number": {
-      const n = Number(value.trim());
-      if (!Number.isFinite(n)) {
-        warnings.push(
-          `Row ${rowNumber}, column "${columnName}": "${value}" is not a number and was treated as missing.`
-        );
-        return null;
+      const parsed = parseNumericLike(value);
+      if (parsed.status === "number" && parsed.value !== null) {
+        provenance.normalizedNumericCount += 1;
+        if (parsed.kind) {
+          provenance.numericKinds[parsed.kind] = (provenance.numericKinds[parsed.kind] ?? 0) + 1;
+        }
+        const rule = `normalized_numeric:${parsed.rule}`;
+        if (!provenance.transformations.includes(rule)) provenance.transformations.push(rule);
+        return parsed.value;
       }
-      return n;
+      if (parsed.status === "ambiguous") {
+        provenance.ambiguousCount += 1;
+        warnOnce(
+          ctx,
+          `Row ${rowNumber}, column "${columnName}": "${value}" has an ambiguous numeric format (${parsed.rule}) and was treated as missing.`
+        );
+      } else {
+        provenance.invalidCount += 1;
+        warnOnce(
+          ctx,
+          `Row ${rowNumber}, column "${columnName}": "${value}" is not a valid number (${parsed.rule}) and was treated as missing.`
+        );
+      }
+      return null;
     }
     case "boolean": {
       const lower = value.trim().toLowerCase();
       if (["true", "yes", "y"].includes(lower)) return true;
       if (["false", "no", "n"].includes(lower)) return false;
-      warnings.push(
+      provenance.invalidCount += 1;
+      warnOnce(
+        ctx,
         `Row ${rowNumber}, column "${columnName}": "${value}" is not a boolean and was treated as missing.`
       );
       return null;
@@ -68,11 +118,15 @@ function convertCell(
     case "date": {
       const iso = canonicalDate(value);
       if (!iso) {
-        warnings.push(
+        provenance.invalidCount += 1;
+        warnOnce(
+          ctx,
           `Row ${rowNumber}, column "${columnName}": "${value}" is not a valid date; kept as text.`
         );
         return value;
       }
+      const rule = "normalized_date:ISO-8601";
+      if (!provenance.transformations.includes(rule)) provenance.transformations.push(rule);
       return iso;
     }
     case "empty":
@@ -87,17 +141,56 @@ function convertCell(
  * Converts the parsed string table into one normalized typed representation
  * shared by both engines. Missing values ("") become null. Number, boolean,
  * and date conversion problems are reported in warnings instead of being
- * silently dropped or guessed.
+ * silently dropped or guessed. Original raw rows in ParsedCsv are untouched.
  */
 export function toNormalizedDataset(parsed: ParsedCsv): NormalizedDataset {
   const warnings: string[] = [];
-  const columns = parsed.columns.map((c) => ({ name: c.name, type: c.type }));
+  const warningCounts = new Map<string, number>();
+  const provenance: ColumnProvenance[] = parsed.columns.map((c) => ({
+    name: c.name,
+    type: c.type,
+    missingCount: 0,
+    invalidCount: 0,
+    ambiguousCount: 0,
+    normalizedNumericCount: 0,
+    numericKinds: {},
+    transformations: [],
+  }));
   const rows = parsed.rows.map((row, rowIndex) =>
-    columns.map((col) =>
-      convertCell(row[col.name] ?? "", col.type, rowIndex + 1, col.name, warnings)
+    parsed.columns.map((col, colIndex) =>
+      convertCell(row[col.name] ?? "", col.type, rowIndex + 1, col.name, {
+        warnings,
+        warningCounts,
+        provenance: provenance[colIndex],
+      })
     )
   );
-  return { columns, rows, warnings };
+  for (const prov of provenance) {
+    const perColumnWarnings = warningCounts.get(prov.name) ?? 0;
+    if (perColumnWarnings > MAX_ROW_WARNINGS_PER_COLUMN) {
+      warnings.push(
+        `Column "${prov.name}": ${perColumnWarnings - MAX_ROW_WARNINGS_PER_COLUMN} additional conversion issue(s) were also treated as missing; see provenance counts.`
+      );
+    }
+    if (
+      prov.ambiguousCount > 0 &&
+      !warnings.some((w) => w.includes(`column "${prov.name}"`) && w.includes("ambiguous numeric format"))
+    ) {
+      warnings.push(
+        `Column "${prov.name}": ${prov.ambiguousCount} ambiguous numeric value(s) (ambiguous numeric format) were treated as missing instead of guessed.`
+      );
+    }
+    if (prov.invalidCount > 0) {
+      prov.transformations.push(`invalid_values_set_to_null:${prov.invalidCount}`);
+    }
+    if (prov.ambiguousCount > 0) {
+      prov.transformations.push(`ambiguous_values_set_to_null:${prov.ambiguousCount}`);
+    }
+    if (prov.missingCount > 0) {
+      prov.transformations.push(`missing_values_counted:${prov.missingCount}`);
+    }
+  }
+  return { columns: parsed.columns.map((c) => ({ name: c.name, type: c.type })), rows, warnings, provenance };
 }
 
 /**

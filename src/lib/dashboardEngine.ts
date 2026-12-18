@@ -17,6 +17,7 @@ import type {
   TopNFilter,
 } from "./dashboardTypes";
 import { MAX_FILTER_VALUES, MAX_TOP_N } from "./dashboardTypes";
+import { parseNumericLike } from "./numericNormalization";
 
 export interface ComputationResult {
   status: "ready" | "snapshot" | "stale" | "error";
@@ -150,12 +151,39 @@ export function toNumber(value: unknown): number | null {
   if (isMissing(value)) return null;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "boolean") return null;
-  const n = Number(String(value).trim());
-  return Number.isFinite(n) ? n : null;
+  const parsed = parseNumericLike(String(value));
+  return parsed.status === "number" && parsed.value !== null && Number.isFinite(parsed.value) ? parsed.value : null;
 }
 
 function normalizeText(value: unknown): string {
   return String(value ?? "");
+}
+
+const GEO_DIMENSION_PATTERN = /^(region|city|state|province|district|country|country_code|location|origin|destination)$/i;
+
+function isGeoDimension(column: string): boolean {
+  return GEO_DIMENSION_PATTERN.test(column.trim());
+}
+
+function normalizedDimensionKey(column: string, value: unknown): string {
+  const text = normalizeText(value);
+  return isGeoDimension(column) ? text.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase() : text;
+}
+
+function normalizedDimensionDisplay(value: unknown): string {
+  const text = normalizeText(value).normalize("NFC").trim().replace(/\s+/g, " ");
+  return text
+    .split(" ")
+    .map((word) => {
+      if (!word) return word;
+      const letters = word.replace(/[^\p{L}]/gu, "");
+      // Normalize inconsistent casing while preserving short acronyms such as USA/UK.
+      if (letters.length > 0 && (word === word.toLowerCase() || (word === word.toUpperCase() && letters.length > 3))) {
+        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+      }
+      return word;
+    })
+    .join(" ");
 }
 
 function dateOnlyMs(value: string): number | null {
@@ -259,8 +287,10 @@ function rowMatchesFilter(
     case "categorical":
     case "geo": {
       if (isMissing(raw)) return filter.includeMissing === true;
-      const selected = new Set(filter.values.map((v) => String(v)));
-      const inSet = selected.has(normalizeText(raw));
+      // Geographic/categorical filters compare normalized keys so "Delhi",
+      // "delhi" and " DELHI " select the same group after normalization.
+      const selected = new Set(filter.values.map((v) => normalizedDimensionKey(filter.column, v)));
+      const inSet = selected.has(normalizedDimensionKey(filter.column, raw));
       return filter.mode === "exclude" ? !inSet : inSet;
     }
     case "numeric":
@@ -504,6 +534,7 @@ function computeGroupPlan(
   plan: GroupPlan
 ): QueryResult {
   const groups = new Map<string, Record<string, string>[]>();
+  const displayLabels = new Map<string, string>();
   for (const row of rows) {
     let key: string;
     if (plan.dateGrain) {
@@ -512,7 +543,13 @@ function computeGroupPlan(
       key = bucketDate(ms, plan.dateGrain);
     } else {
       if (isMissing(row[plan.category])) continue;
-      key = normalizeText(row[plan.category]);
+      key = normalizedDimensionKey(plan.category, row[plan.category]);
+      if (!displayLabels.has(key)) {
+        displayLabels.set(
+          key,
+          isGeoDimension(plan.category) ? normalizedDimensionDisplay(row[plan.category]) : normalizeText(row[plan.category])
+        );
+      }
     }
     const list = groups.get(key);
     if (list) list.push(row);
@@ -525,7 +562,7 @@ function computeGroupPlan(
   }
   const resultRows: Record<string, unknown>[] = [];
   for (const [key, groupRows] of groups) {
-    const out: Record<string, unknown> = { [plan.category]: key };
+    const out: Record<string, unknown> = { [plan.category]: plan.dateGrain ? key : (displayLabels.get(key) ?? key) };
     for (const measure of plan.measures) {
       const entries: AggInput[] = groupRows.map((row) => ({
         values: [toNumber(row[measure])],

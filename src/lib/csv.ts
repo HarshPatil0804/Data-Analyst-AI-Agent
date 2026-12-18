@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { parseNumericLike } from "./numericNormalization.js";
 
 export type ColumnType = "number" | "string" | "boolean" | "date" | "empty";
 
@@ -111,21 +112,44 @@ export function resolveColumnNames(rawColumns: string[]): {
   return { names, warnings };
 }
 
-export function inferColumnType(values: Array<string | undefined | null>): ColumnType {
-  const nonEmpty = values.filter((v) => v !== undefined && v !== null && v !== "");
+export function inferColumnType(
+  values: Array<string | undefined | null>,
+  columnName = ""
+): ColumnType {
+  const nonEmpty = values.filter((v) => v !== undefined && v !== null && String(v).trim() !== "");
   if (nonEmpty.length === 0) return "empty";
 
+  const strings = nonEmpty.map((v) => String(v));
   // Scan every value, not just a sample — a column that is numeric for the
   // first 100 rows and text later must be typed as string, otherwise those
   // later values would be silently converted to null by an engine.
-  if (nonEmpty.every((v) => Number.isFinite(Number(String(v).trim())))) {
-    return "number";
-  }
-  if (nonEmpty.every((v) => BOOLEAN_VALUES.has(String(v).trim().toLowerCase()))) {
+  if (strings.every((v) => BOOLEAN_VALUES.has(v.trim().toLowerCase()))) {
     return "boolean";
   }
-  if (nonEmpty.every((v) => DATE_REGEX.test(String(v).trim()))) {
+  if (strings.every((v) => DATE_REGEX.test(v.trim()))) {
     return "date";
+  }
+
+  const key = columnName.trim().toLowerCase().replace(/[\s.-]+/g, "_");
+  const identifierName =
+    /(^id$|_id$|^id_|identifier|order|invoice|receipt|sku|postal|zip|pincode|pin_code|phone|mobile|contact|account|card|iban|isbn|barcode)/.test(
+      key
+    );
+  if (identifierName) return "string";
+
+  const parsed = strings.map((v) => parseNumericLike(v));
+  const validCount = parsed.filter((p) => p.status === "number").length;
+  const measureName = /(revenue|sales?|amount|price|profit|cost|expense|income|quantity|qty|units|tax|discount)/.test(key);
+  const numericEnough = validCount === strings.length || (measureName && validCount / strings.length >= 0.6);
+  if (numericEnough) {
+    // Leading-zero codes and long digit codes are identifiers, not measures.
+    const leadingZero = strings.some((v) => /^[+-]?0\d+([.,]\d+)?$/.test(v.trim().normalize("NFKC")));
+    const allDigits = strings.every((v) => /^[+-]?\d+$/.test(v.trim()));
+    const uniqueRatio = new Set(strings).size / strings.length;
+    const averageLength =
+      strings.reduce((sum, v) => sum + v.trim().replace(/^[+-]/, "").length, 0) / strings.length;
+    if (leadingZero || (allDigits && averageLength >= 8 && uniqueRatio > 0.8)) return "string";
+    return "number";
   }
   return "string";
 }
@@ -155,7 +179,7 @@ export function buildParsedTable(
 
   const columns: ParsedColumn[] = rawColumns.map((name) => ({
     name,
-    type: inferColumnType(rows.map((row) => row[name])),
+    type: inferColumnType(rows.map((row) => row[name]), name),
   }));
 
   const emptyColumns = columns.filter((c) => c.type === "empty");

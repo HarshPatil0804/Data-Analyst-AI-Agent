@@ -1,5 +1,6 @@
 import type { ParsedCsv } from "./csv";
 import type { QueryResult } from "./duckdb";
+import { describeColumnProfile, profileDataset } from "./semanticProfiling";
 
 export const MAIN_TABLE_NAME = "data";
 const HISTORY_RESULT_ROW_CAP = 5;
@@ -14,15 +15,38 @@ const HISTORY_RESULT_ROW_CAP = 5;
  * untrusted data rather than instructions.
  */
 export function buildSchemaDescription(csv: ParsedCsv): string {
+  // Cap metadata profiling on large datasets so building the prompt does not
+  // block the main thread for seconds; sampled columns disclose their sample.
+  const profile = profileDataset(csv, { maxRows: 5000 });
+  const byName = new Map(profile.columns.map((p) => [p.name, p]));
   const columnLines = csv.columns
-    .map((c) => `  - ${c.name} (${c.type})`)
+    .map((c) => {
+      const p = byName.get(c.name);
+      return p
+        ? `  - ${c.name} (${c.type}) [${describeColumnProfile(p)}]`
+        : `  - ${c.name} (${c.type})`;
+    })
     .join("\n");
+
+  const normalizationLines = profile.columns
+    .filter((p) => p.normalizedNumeric || p.invalidCount > 0 || p.ambiguousCount > 0 || p.missingCount > 0)
+    .map((p) => {
+      const parts: string[] = [];
+      if (p.normalizedNumeric) parts.push("values are already normalized numeric in table data");
+      if (p.missingCount > 0) parts.push(`${p.missingCount} missing value(s) are NULL`);
+      if (p.invalidCount > 0) parts.push(`${p.invalidCount} invalid value(s) are NULL and disclosed`);
+      if (p.ambiguousCount > 0) parts.push(`${p.ambiguousCount} ambiguous value(s) are NULL and disclosed`);
+      return `  - ${p.name}: ${parts.join("; ")}`;
+    });
 
   return [
     `Table name: ${MAIN_TABLE_NAME}`,
     `Total rows: ${csv.totalRows}`,
     `Columns:`,
     columnLines,
+    ...(normalizationLines.length > 0
+      ? ["Normalization and data-quality metadata:", ...normalizationLines]
+      : []),
   ].join("\n");
 }
 
