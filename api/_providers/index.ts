@@ -1,12 +1,13 @@
-import { callGroq, GROQ_LABEL } from "./groq";
-import { callGemini, GEMINI_LABEL } from "./gemini";
-import { callMistral, MISTRAL_LABEL } from "./mistral";
-import { callCerebras, CEREBRAS_LABEL } from "./cerebras";
-import { callCohere, COHERE_LABEL } from "./cohere";
-import { ProviderError, type ProviderId, type ProviderConfig } from "./types";
+/// <reference types="node" />
+import { callGroq, GROQ_LABEL } from "./groq.js";
+import { callGemini, GEMINI_LABEL } from "./gemini.js";
+import { callMistral, MISTRAL_LABEL } from "./mistral.js";
+import { callCerebras, CEREBRAS_LABEL } from "./cerebras.js";
+import { callCohere, COHERE_LABEL } from "./cohere.js";
+import { ProviderError, type ProviderId, type ProviderConfig } from "./types.js";
 
-export { ProviderError } from "./types";
-export type { ProviderId } from "./types";
+export { ProviderError } from "./types.js";
+export type { ProviderId } from "./types.js";
 
 // Single source of truth for which providers exist server-side. The
 // client-side mirror of the id/label/tag triples (for the selector UI)

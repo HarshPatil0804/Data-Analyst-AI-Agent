@@ -29,6 +29,8 @@ jobs:
         run: npm test
       - name: TypeScript (frontend + API)
         run: npm run typecheck
+      - name: TypeScript (Vercel serverless compatibility)
+        run: npm run typecheck:vercel
       - name: Lint
         run: npm run lint
       - name: Production build

@@ -51,7 +51,14 @@ export function boxSummary(input: unknown[]) {
     iqr = q3 - q1;
   if (!Number.isFinite(iqr)) return null;
   const lower = a.find((v) => v >= q1 - 1.5 * iqr)!;
-  const upper = a.findLast((v) => v <= q3 + 1.5 * iqr)!;
+  // Last observation within the upper fence (equivalent to findLast, without ES2023 lib dependency).
+  let upper = a[a.length - 1];
+  for (let i = a.length - 1; i >= 0; i--) {
+    if (a[i] <= q3 + 1.5 * iqr) {
+      upper = a[i];
+      break;
+    }
+  }
   return {
     min: a[0],
     max: a[a.length - 1],
@@ -114,7 +121,7 @@ export function pareto(values: number[]) {
   if (!values.every((v) => Number.isFinite(v) && v >= 0)) return null;
   const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a]);
   const sums = cumulative(order.map((i) => values[i]));
-  const total = sums.at(-1);
+  const total = sums.length ? sums[sums.length - 1] : undefined;
   return total && Number.isFinite(total) ? { order, percent: sums.map((s) => (s / total) * 100) } : null;
 }
 

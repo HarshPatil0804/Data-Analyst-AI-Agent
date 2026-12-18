@@ -1,6 +1,7 @@
+/// <reference types="node" />
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
-import { log } from "./util";
+import { log } from "./util.js";
 
 const url = process.env.UPSTASH_REDIS_REST_URL;
 const token = process.env.UPSTASH_REDIS_REST_TOKEN;

@@ -1,4 +1,4 @@
-import type { LanguageCode } from "./languageTypes";
+import type { LanguageCode } from "./languageTypes.js";
 
 export type { LanguageCode };
 

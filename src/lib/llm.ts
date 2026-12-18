@@ -1,6 +1,6 @@
-import { isProviderId, DEFAULT_PROVIDER, type ProviderId } from "./providers";
-import { validateChartConfig } from "./chartConfig";
-import type { LanguageCode } from "./languageTypes";
+import { isProviderId, DEFAULT_PROVIDER, type ProviderId } from "./providers.js";
+import { validateChartConfig } from "./chartConfig.js";
+import type { LanguageCode } from "./languageTypes.js";
 
 export class LlmError extends Error {}
 
@@ -20,7 +20,7 @@ export interface HistoryTurn {
 }
 
 export interface ChartConfig {
-  type: typeof import("./chartConfig").ALLOWED_CHART_TYPES[number];
+  type: typeof import("./chartConfig.js").ALLOWED_CHART_TYPES[number];
   title: string;
   xAxis?: string;
   yAxis?: string;

@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import type { ColumnType, ParsedCsv } from "./csv";
+import type { ColumnType, ParsedCsv } from "./csv.js";
 
 export type ScalarValue = string | number | boolean | null;
 

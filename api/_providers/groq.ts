@@ -1,4 +1,4 @@
-import { ProviderError } from "./types";
+import { ProviderError } from "./types.js";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 

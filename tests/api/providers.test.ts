@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { isProviderId, PROVIDERS, DEFAULT_PROVIDER, FALLBACK_ORDER, callWithFallback } from "./index";
-import { ProviderError } from "./types";
-import { callGroq } from "./groq";
-import { callGemini } from "./gemini";
-import { callMistral } from "./mistral";
-import { callCerebras } from "./cerebras";
-import { callCohere } from "./cohere";
+import { isProviderId, PROVIDERS, DEFAULT_PROVIDER, FALLBACK_ORDER, callWithFallback } from "../../api/_providers/index.js";
+import { ProviderError } from "../../api/_providers/types.js";
+import { callGroq } from "../../api/_providers/groq.js";
+import { callGemini } from "../../api/_providers/gemini.js";
+import { callMistral } from "../../api/_providers/mistral.js";
+import { callCerebras } from "../../api/_providers/cerebras.js";
+import { callCohere } from "../../api/_providers/cohere.js";
 
 function mockFetchOnce(response: Partial<Response> & { json?: () => Promise<unknown>; text?: () => Promise<string> }) {
   vi.stubGlobal(

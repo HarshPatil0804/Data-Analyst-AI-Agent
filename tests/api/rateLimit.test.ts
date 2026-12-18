@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getClientIp, checkRateLimit } from "./rateLimit";
+import { getClientIp, checkRateLimit } from "../../api/_lib/rateLimit.js";
 
 describe("getClientIp", () => {
   it("takes the first entry from a multi-hop x-forwarded-for header", () => {

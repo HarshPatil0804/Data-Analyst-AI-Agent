@@ -40,10 +40,11 @@ check("API routes call checkRateLimit before provider calls", ["generate-query.t
 
 // Provider inventory and secret handling.
 const providerFiles = ["groq", "gemini", "mistral", "cerebras", "cohere"];
-check("Five provider adapters exist", providerFiles.every((name) => exists(`api/providers/${name}.ts`)));
-const providerEnv = (read("api/providers/index.ts").match(/[A-Z]+_API_KEY/g) ?? []);
-check("Provider env keys cover all five providers", ["GROQ_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "COHERE_API_KEY"].every((k) => providerEnv.includes(k) || providerFiles.some((p) => read(`api/providers/${p}.ts`).includes(k))));
-check("Provider tests mock fetch rather than making live calls", /vi\.stubGlobal\(\s*"fetch"/.test(read("api/providers/providers.test.ts")) && !/https:\/\/api\.(groq|mistral|cohere)\./.test(read("api/providers/providers.test.ts")));
+check("Five provider adapters exist", providerFiles.every((name) => exists(`api/_providers/${name}.ts`)));
+const providerEnv = (read("api/_providers/index.ts").match(/[A-Z]+_API_KEY/g) ?? []);
+check("Provider env keys cover all five providers", ["GROQ_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "COHERE_API_KEY"].every((k) => providerEnv.includes(k) || providerFiles.some((p) => read(`api/_providers/${p}.ts`).includes(k))));
+check("Provider tests mock fetch rather than making live calls", /vi\.stubGlobal\(\s*"fetch"/.test(read("tests/api/providers.test.ts")) && !/https:\/\/api\.(groq|mistral|cohere)\./.test(read("tests/api/providers.test.ts")));
+check("API tests are outside api/ and provider helpers are underscore-prefixed", fs.readdirSync(path.join(root, "api"), { recursive: true }).every((f) => !/\.test\.ts$/.test(String(f))) && exists("api/_providers/index.ts") && !exists("api/providers"));
 
 // Client execution safety.
 const tsSources = [];

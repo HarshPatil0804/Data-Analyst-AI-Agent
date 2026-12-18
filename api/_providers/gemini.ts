@@ -1,4 +1,4 @@
-import { ProviderError } from "./types";
+import { ProviderError } from "./types.js";
 
 // Free-tier model as of mid-2026. Google's free-tier lineup shifts fairly
 // often (see the Groq deprecation comment in groq.ts for why this kind of

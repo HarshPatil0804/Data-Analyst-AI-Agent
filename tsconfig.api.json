@@ -18,6 +18,7 @@
   },
   "include": [
     "api",
+    "tests",
     "src/lib/chartConfig.ts",
     "src/lib/language.ts",
     "src/lib/languageTypes.ts",

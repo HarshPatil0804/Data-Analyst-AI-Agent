@@ -26,6 +26,17 @@ it("interpolates quartiles and uses observed whiskers", () => {
     outliers: [100],
   });
   expect(boxSummary([])).toBeNull();
+  expect(boxSummary([2, 2, 2, 2])).toEqual({
+    min: 2,
+    max: 2,
+    q1: 2,
+    median: 2,
+    q3: 2,
+    iqr: 0,
+    lower: 2,
+    upper: 2,
+    outliers: [],
+  });
 });
 it("uses complete pairs, even at large offsets", () => {
   expect(pearson([1e14, 1e14 + 1, 1e14 + 2, null], [3, 2, 1, 40])).toBeCloseTo(-1);
@@ -43,6 +54,7 @@ it("uses complete pairs, even at large offsets", () => {
 });
 it("sorts ties stably and rejects undefined shares", () => {
   expect(pareto([2, 6, 2])).toEqual({ order: [1, 0, 2], percent: [60, 80, 100] });
+  expect(pareto([])).toBeNull();
   expect(pareto([0])).toBeNull();
   expect(pareto([-1, 2])).toBeNull();
   expect(validDay("2024-02-29")).toBe(true);

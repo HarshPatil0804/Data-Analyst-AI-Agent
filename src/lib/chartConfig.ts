@@ -1,5 +1,5 @@
-import { geoTypes } from "./geoFields";
-import type { ChartConfig } from "./llm";
+import { geoTypes } from "./geoFields.js";
+import type { ChartConfig } from "./llm.js";
 
 export const ALLOWED_CHART_TYPES = [
   "bar",

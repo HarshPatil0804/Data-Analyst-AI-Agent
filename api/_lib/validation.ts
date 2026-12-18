@@ -1,5 +1,5 @@
 // Shared request validation and prompt-safety helpers for the API routes.
-import { getLanguage, isLanguageCode, type LanguageCode } from "../../src/lib/language";
+import { getLanguage, isLanguageCode, type LanguageCode } from "../../src/lib/language.js";
 
 export class RequestValidationError extends Error {}
 

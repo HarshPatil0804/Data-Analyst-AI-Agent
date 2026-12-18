@@ -1,6 +1,6 @@
-import { DEFAULT_PROVIDER, isProviderId, ProviderError, callWithFallback, type ProviderId } from "./providers";
-import { jsonResponse, log, parseModelJson } from "./_lib/util";
-import { checkRateLimit } from "./_lib/rateLimit";
+import { DEFAULT_PROVIDER, isProviderId, ProviderError, callWithFallback, type ProviderId } from "./_providers/index.js";
+import { jsonResponse, log, parseModelJson } from "./_lib/util.js";
+import { checkRateLimit } from "./_lib/rateLimit.js";
 import {
   LIMITS,
   RequestValidationError,
@@ -10,7 +10,7 @@ import {
   languageInstruction,
   wrapUntrusted,
   UNTRUSTED_DATA_INSTRUCTION,
-} from "./_lib/validation";
+} from "./_lib/validation.js";
 
 export const config = { runtime: "edge" };
 

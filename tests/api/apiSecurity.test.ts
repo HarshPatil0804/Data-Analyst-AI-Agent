@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import generateQuery from "./generate-query";
-import generateInsights from "./generate-insights";
-import generateAnswerSummary from "./generate-answer-summary";
-import { SlidingWindowLimiter, checkRateLimit, resetMemoryRateLimit } from "./_lib/rateLimit";
-import { validateHistory, validatePreviousAttempt, wrapUntrusted } from "./_lib/validation";
+import generateQuery from "../../api/generate-query.js";
+import generateInsights from "../../api/generate-insights.js";
+import generateAnswerSummary from "../../api/generate-answer-summary.js";
+import { SlidingWindowLimiter, checkRateLimit, resetMemoryRateLimit } from "../../api/_lib/rateLimit.js";
+import { validateHistory, validatePreviousAttempt, wrapUntrusted } from "../../api/_lib/validation.js";
 
 const PROVIDER_ENV_KEYS = [
   "GROQ_API_KEY",
@@ -309,7 +309,7 @@ describe("rate limiting", () => {
       })
     );
     vi.resetModules();
-    const mod = await import("./_lib/rateLimit");
+    const mod = await import("../../api/_lib/rateLimit.js");
     const req = new Request("https://example.com", {
       headers: { "x-forwarded-for": "198.51.100.10" },
     });

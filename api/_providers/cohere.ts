@@ -1,4 +1,4 @@
-import { ProviderError } from "./types";
+import { ProviderError } from "./types.js";
 
 const COHERE_API_URL = "https://api.cohere.com/v2/chat";
 

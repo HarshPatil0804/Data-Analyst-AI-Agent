@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseModelJson } from "./util";
+import { parseModelJson } from "../../api/_lib/util.js";
 
 describe("parseModelJson — well-formed input (fast path, unchanged behavior)", () => {
   it("parses valid JSON directly", () => {

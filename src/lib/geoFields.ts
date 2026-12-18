@@ -1,5 +1,5 @@
-import { numberOf } from "./chartStats";
-import type { QueryResult } from "./duckdb";
+import { numberOf } from "./chartStats.js";
+import type { QueryResult } from "./duckdb.js";
 
 export const geoTypes = ["choropleth", "geoBubble", "geoHeatmap", "geoFlow"] as const;
 export type GeoType = (typeof geoTypes)[number];

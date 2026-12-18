@@ -26,6 +26,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b --pretty false",
+    "typecheck:vercel": "tsc -p tsconfig.vercel-api.json --pretty false",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

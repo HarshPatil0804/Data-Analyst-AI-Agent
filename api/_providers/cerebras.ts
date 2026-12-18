@@ -1,4 +1,4 @@
-import { ProviderError } from "./types";
+import { ProviderError } from "./types.js";
 
 const CEREBRAS_API_URL = "https://api.cerebras.ai/v1/chat/completions";
 

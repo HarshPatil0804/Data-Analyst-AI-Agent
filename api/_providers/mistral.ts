@@ -1,4 +1,4 @@
-import { ProviderError } from "./types";
+import { ProviderError } from "./types.js";
 
 const MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions";
 

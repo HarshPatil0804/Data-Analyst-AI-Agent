@@ -1,8 +1,8 @@
 import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
 import { DataType } from "apache-arrow";
 import type { Field } from "apache-arrow";
-import type { ParsedCsv } from "./csv";
-import { toEngineCsv } from "./datasetNormalization";
+import type { ParsedCsv } from "./csv.js";
+import { toEngineCsv } from "./datasetNormalization.js";
 
 export interface QueryResult {
   columns: string[];

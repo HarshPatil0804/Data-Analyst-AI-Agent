@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanSql } from "./generate-query";
+import { cleanSql } from "../../api/generate-query.js";
 
 describe("cleanSql", () => {
   it("leaves a plain query with no fences or semicolon unchanged", () => {
