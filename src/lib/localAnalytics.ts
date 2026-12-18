@@ -196,6 +196,36 @@ function isBubbleMapRequest(question: string): boolean {
     (/\b(map)\b/i.test(question) && /\b(bubble|bubble size)\b/i.test(question));
 }
 
+function isGenericGeographicMapRequest(question: string): boolean {
+  return /\bmap\b/i.test(question) &&
+    /\b(geographic|geographical|geo|city|cities|region|state|country|location|world|india|latitude|longitude|coordinates?)\b/i.test(question);
+}
+
+function mentionedColumns(csv: ParsedCsv, question: string): string[] {
+  return csv.columns
+    .filter((c) => c.type !== "empty")
+    .filter((c) => {
+      const escaped = c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{N}_])`, "iu").test(question);
+    })
+    .map((c) => c.name);
+}
+
+function isSimpleRevenueByRegionRequest(csv: ParsedCsv, question: string): boolean {
+  if (!/\b(total|sum|calculate|show|display|group(?:ed)? by|by region)\b/i.test(question)) return false;
+  if (!/\brevenue\b/i.test(question) || !/\bregion\b/i.test(question)) return false;
+  // Do not intercept compound or multi-metric questions that need the full planner/provider.
+  if (/\b(profit|margin|quantity|cost|discount|average|avg|median|count|trend|monthly|weekly|daily|yearly|over time|time series|forecast|predict|correlat\w*|compare|comparison|growth|percent\w*|rate|ratio|per product|by product|by category|by customer|top\s+\d+|bottom\s+\d+)\b/i.test(question)) return false;
+  const mentioned = mentionedColumns(csv, question);
+  const allowed = new Set(["region", "revenue"]);
+  return mentioned.every((name) => allowed.has(name.toLowerCase()));
+}
+
+function isIqrOutlierRequest(question: string): boolean {
+  return /\b(iqr|interquartile|tukey)\b/i.test(question) &&
+    /\b(outlier|outliers|detect|find|identify|flag|calculate|compute)\b/i.test(question);
+}
+
 export async function buildLocalPlan(
   csv: ParsedCsv,
   question: string,
@@ -269,9 +299,14 @@ export async function buildLocalPlan(
 
   // 2. Raw and normalized distinct-value queries.
   const distinctMatch = /\b(list|show|display|get|give|what are|find)\b/i.test(q) &&
-    /\b(unique|distinct)\b/i.test(q);
+    /\b(unique|distinct)\b/i.test(q) &&
+    !/\b(total|sum|average|avg|count|group(?:ed)? by|join|correlat\w*|compare|trend|monthly|yearly|over time)\b/i.test(q);
   if (distinctMatch) {
-    const col = findRegionColumn(csv, q) ?? findColumn(csv, [/.*/]);
+    const mentioned = mentionedColumns(csv, q);
+    // Multiple named columns imply a more complex request; let the general planner handle it.
+    if (mentioned.length > 1) return null;
+    const mentionedGeo = mentioned.find((name) => /(^region$|city|location|state|province|district|country|place)/i.test(name));
+    const col = mentionedGeo ?? mentioned[0] ?? findRegionColumn(csv, q) ?? findColumn(csv, [/.*/]);
     if (col) {
       const normalized =
         /\b(normaliz\w*|normalis\w*|capitaliz\w*|capitalis\w*|lowercase|lower-case|case[- ]insensitive|excluding null|exclude null|without null|non[- ]null|unique cities)\b/i.test(
@@ -292,7 +327,7 @@ export async function buildLocalPlan(
 
   // 3. Geographic map requests with resolvable city values.
   const wantsMap =
-    isFlowMapRequest(q) || isChoroplethRequest(q) || isHeatmapRequest(q) || isBubbleMapRequest(q) || /\b(map)\b/i.test(q);
+    isFlowMapRequest(q) || isChoroplethRequest(q) || isHeatmapRequest(q) || isBubbleMapRequest(q) || isGenericGeographicMapRequest(q);
   if (wantsMap) {
     const geography = await assessGeography(csv);
     if (isFlowMapRequest(q)) {
@@ -400,12 +435,12 @@ export async function buildLocalPlan(
   }
 
   // 3b. Deterministic IQR outlier detection in Python using the same normalized DataFrame.
-  if (/(python|iqr|interquartile|outlier)/i.test(q) && /(outlier|iqr|interquartile|detect|find)/i.test(q)) {
+  if (isIqrOutlierRequest(q)) {
     const numericColumns = csv.columns
-      .filter((c) => c.type === "number" && /(revenue|profit|sales|amount|price|cost)/i.test(c.name))
+      .filter((c) => c.type === "number" && /(revenue|profit|sales|amount|price|cost|quantity|units)/i.test(c.name))
       .map((c) => c.name);
     const mentioned = csv.columns
-      .filter((c) => numericColumns.includes(c.name) && new RegExp(`\\b${c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(q))
+      .filter((c) => c.type === "number" && new RegExp(`\\b${c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(q))
       .map((c) => c.name);
     const targets = mentioned.length > 0 ? mentioned : numericColumns;
     if (targets.length > 0) {
@@ -436,7 +471,7 @@ export async function buildLocalPlan(
   }
 
   // 4. Deterministic revenue grouped by region bar chart when the normalized numeric column exists.
-  if (/\b(total|sum|calculate|show|display|group(ed)? by|by region)\b/i.test(q) && /\brevenue\b/i.test(q) && /\bregion\b/i.test(q)) {
+  if (isSimpleRevenueByRegionRequest(csv, q)) {
     const region = findRegionColumn(csv, "region");
     const revenue = findColumn(csv, [/^revenue$/i, /revenue/i]);
     if (region && revenue && csv.columns.find((c) => c.name === revenue)?.type === "number") {

@@ -277,6 +277,26 @@ describe("deterministic local plans and language consistency", () => {
     }
   });
 
+  it("does not intercept compound, non-geographic or non-IQR questions with local plans", async () => {
+    const csv = await loaded;
+    expect(await buildLocalPlan(csv, "Show monthly revenue by region and profit margin.", "en")).toBeNull();
+    expect(await buildLocalPlan(csv, "Create a map of the relationship between price and demand.", "en")).toBeNull();
+    expect(await buildLocalPlan(csv, "Use Python to find outliers using a z-score method.", "en")).toBeNull();
+    expect(await buildLocalPlan(csv, "List unique product names and their total revenue.", "en")).toBeNull();
+    const productDistinct = await buildLocalPlan(csv, "List all unique product names.", "en");
+    expect(productDistinct?.engine).toBe("sql");
+    if (productDistinct?.engine === "sql") {
+      expect(productDistinct.code).toContain('DISTINCT "product"');
+      expect(productDistinct.code).not.toContain('"region"');
+    }
+    const quantityIqr = await buildLocalPlan(csv, "Use Python to detect quantity outliers using the IQR method.", "en");
+    expect(quantityIqr?.engine).toBe("python");
+    if (quantityIqr?.engine === "python") {
+      expect(quantityIqr.code).toContain('["quantity"]');
+      expect(quantityIqr.code).not.toContain('"revenue"');
+    }
+  });
+
   it("keeps English detection for English questions and explicit language overrides", async () => {
     const question = "List all unique values in the Region column.";
     expect(detectLanguage(question)).toBe("en");

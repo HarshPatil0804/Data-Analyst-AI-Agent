@@ -320,13 +320,25 @@ describe("rate limiting", () => {
     expect(outcomes.filter((o) => o.limited)).toHaveLength(1);
   }, 15000);
 
-  it("returns the route-facing 429 response once limited", async () => {
+  it("returns the route-facing 429 response once limited without contacting a provider", async () => {
     process.env.GROQ_API_KEY = "test-groq";
-    const req = post(VALID_QUERY_BODY, { "x-forwarded-for": "198.51.100.9" });
-    for (let i = 0; i < 20; i++) await checkRateLimit(req, { forceMemory: true });
-    const res = await generateQuery(
-      post(VALID_QUERY_BODY, { "x-forwarded-for": "198.51.100.9" })
-    );
-    expect(res.status).toBe(429);
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    const fetchMock = vi.fn(async () => {
+      throw new Error("provider must not be called after the route is rate limited");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const req = post(VALID_QUERY_BODY, { "x-forwarded-for": "198.51.100.9" });
+      for (let i = 0; i < 20; i++) await checkRateLimit(req, { forceMemory: true });
+      const res = await generateQuery(
+        post(VALID_QUERY_BODY, { "x-forwarded-for": "198.51.100.9" })
+      );
+      expect(res.status).toBe(429);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 });
