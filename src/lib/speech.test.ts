@@ -96,6 +96,13 @@ const VOICES = [
   voice("Hindi", "hi-IN", true),
 ];
 
+const MARATHI_VOICES = [
+  voice("Marathi Generic", "mr", false),
+  voice("Marathi India", "mr-IN", true),
+  voice("Hindi", "hi-IN", true),
+  voice("English India", "en-IN", true),
+];
+
 function installSpeechSynthesisMock() {
   const synth = {
     speaking: false,
@@ -180,6 +187,28 @@ describe("speech recognition wrapper", () => {
     expect(lastRecognition?.aborted).toBe(true);
   });
 
+  it("configures Marathi locale mr-IN and preserves Devanagari and mixed transcripts", () => {
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: MockSpeechRecognition,
+    });
+    const onResult = vi.fn();
+    createRecognition("mr-IN", { onResult });
+    expect(lastRecognition?.lang).toBe("mr-IN");
+    lastRecognition!.onresult?.({
+      results: [
+        {
+          isFinal: true,
+          0: { transcript: "एकूण महसूल revenue kiti आहे?" },
+        },
+      ],
+    });
+    expect(onResult).toHaveBeenCalledWith({
+      finalText: "एकूण महसूल revenue kiti आहे?",
+      interimText: "",
+    });
+  });
+
   it("passes interim and final transcript text without submitting", () => {
     Object.defineProperty(window, "SpeechRecognition", {
       configurable: true,
@@ -229,7 +258,36 @@ describe("speech recognition wrapper", () => {
 });
 
 describe("speech synthesis wrapper", () => {
-  it("filters voices by primary language and prefers local voices", () => {
+  it("detects Marathi voices by mr-IN and mr and never substitutes Hindi or English", () => {
+    expect(filterVoicesForLocale(MARATHI_VOICES, "mr-IN").map((v) => v.name)).toEqual([
+      "Marathi India",
+      "Marathi Generic",
+    ]);
+    expect(filterVoicesForLocale(MARATHI_VOICES, "mr").map((v) => v.name)).toEqual([
+      "Marathi Generic",
+      "Marathi India",
+    ]);
+    expect(pickVoice("mr-IN", undefined, MARATHI_VOICES)?.name).toBe("Marathi India");
+    expect(filterVoicesForLocale(VOICES, "mr-IN")).toEqual([]);
+    expect(pickVoice("mr-IN", undefined, VOICES)).toBeNull();
+  });
+
+  it("speaks Marathi with a Marathi voice and expands numeric text", () => {
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined });
+    const synth = installSpeechSynthesisMock();
+    synth.voices = MARATHI_VOICES;
+    const started = speak({
+      text: "एकूण महसूल 25,00,000 रुपये आहे.",
+      locale: "mr-IN",
+    });
+    expect(started).toBe(true);
+    expect(synth.spoken).toHaveLength(1);
+    expect(synth.spoken[0].lang).toBe("mr-IN");
+    expect(synth.spoken[0].voice?.name).toBe("Marathi India");
+    expect(synth.spoken[0].text).toContain("पंचवीस लाख रुपये");
+  });
+
+  it("filters voices by primary language and prefers exact region and local voices", () => {
     expect(filterVoicesForLocale(VOICES, "en-US").map((v) => v.name)).toEqual([
       "English US",
       "English UK",

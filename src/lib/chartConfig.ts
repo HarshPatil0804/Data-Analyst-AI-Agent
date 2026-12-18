@@ -1,4 +1,5 @@
 import { geoTypes } from "./geoFields.js";
+import { numberOf } from "./chartStats.js";
 import type { ChartConfig } from "./llm.js";
 
 export const ALLOWED_CHART_TYPES = [
@@ -74,6 +75,64 @@ export function validateChartConfig(input: unknown, columns?: string[]): ChartCo
     title,
     ...(typeof xAxis === "string" && xAxis ? { xAxis } : {}),
     ...(typeof yAxis === "string" && yAxis ? { yAxis } : {}),
+  };
+}
+
+function matchResultColumn(name: string | undefined, columns: string[]): string | undefined {
+  if (!name) return undefined;
+  if (columns.includes(name)) return name;
+  const normalized = name.normalize("NFKC").trim().toLowerCase();
+  const compact = normalized.replace(/[^\p{L}\p{N}]/gu, "");
+  const exact = columns.filter((column) => column.normalize("NFKC").trim().toLowerCase() === normalized);
+  if (exact.length === 1) return exact[0];
+  const compactMatches = columns.filter(
+    (column) => column.normalize("NFKC").trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") === compact
+  );
+  return compactMatches.length === 1 ? compactMatches[0] : undefined;
+}
+
+/**
+ * Resolves provider-generated axis hints against the actual result columns without
+ * weakening structural validation. Valid chart types/titles are retained even when
+ * an axis hint is missing, uses different spacing/case, or has category/measure roles
+ * reversed. The renderer then binds only real columns and real data roles.
+ */
+export function resolveChartConfig(
+  input: unknown,
+  columns: string[],
+  rows?: Record<string, unknown>[]
+): ChartConfig | null {
+  const structurallyValid = validateChartConfig(input);
+  if (!structurallyValid) return null;
+  let xAxis = matchResultColumn(structurallyValid.xAxis, columns);
+  let yAxis = matchResultColumn(structurallyValid.yAxis, columns);
+  if (xAxis === yAxis) yAxis = undefined;
+
+  const type = structurallyValid.type;
+  const preservesMeasureOrder = [
+    "scatter",
+    "bubble",
+    "heatmap",
+    "parallel",
+    "candlestick",
+    "gauge",
+    "geoBubble",
+    "geoHeatmap",
+    "geoFlow",
+  ].includes(type);
+  if (rows && rows.length > 0 && !preservesMeasureOrder && xAxis && yAxis) {
+    const numeric = (column: string) =>
+      rows.some((row) => row[column] !== null && row[column] !== "" && Number.isFinite(numberOf(row[column])));
+    if (numeric(xAxis) && !numeric(yAxis)) {
+      [xAxis, yAxis] = [yAxis, xAxis];
+    }
+  }
+
+  return {
+    type,
+    title: structurallyValid.title,
+    ...(xAxis ? { xAxis } : {}),
+    ...(yAxis ? { yAxis } : {}),
   };
 }
 

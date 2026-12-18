@@ -68,5 +68,11 @@ describe("parseChartTweak — must not swallow real questions", () => {
     // Deliberately NOT in the framing list: "give me" is too generic and
     // collides with genuine new questions like this one.
     expect(parseChartTweak("give me a table of revenue by category")).toBeNull();
+    expect(
+      parseChartTweak("प्रदेशानुसार एकूण महसूल मोजा आणि बार चार्ट दाखवा.", "mr")
+    ).toBeNull();
+    expect(
+      parseChartTweak("क्षेत्र के अनुसार कुल राजस्व की गणना करें और बार चार्ट बनाएं।", "hi")
+    ).toBeNull();
   });
 });

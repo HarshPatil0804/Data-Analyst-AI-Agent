@@ -140,6 +140,48 @@ it("disconnects and disposes once when leaving the canvas for KPI", async () => 
   expect(el.querySelector(".clay-accent")).not.toBeNull();
 });
 
+it("renders a provider bar chart with reversed or mismatched axis hints", async () => {
+  const setOption = vi.fn(), dispose = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      disconnect = vi.fn();
+    }
+  );
+  vi.spyOn(registry.bar, "load").mockResolvedValue({
+    init: vi.fn(() => ({ dispose, setOption })) as unknown as typeof import("echarts/core").init,
+  });
+  const providerResult = {
+    columns: ["Region", "total_revenue"],
+    rows: [
+      { Region: "Pune", total_revenue: 300 },
+      { Region: "Bangalore", total_revenue: 700 },
+    ],
+  };
+  const element = React.createElement(
+    ThemeProvider,
+    null,
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(ChartViewer, {
+        result: providerResult,
+        chart: { type: "bar", title: "Revenue", xAxis: "total_revenue", yAxis: "Region" },
+      })
+    )
+  );
+  const el = await render(element);
+  expect(setOption).toHaveBeenCalled();
+  const option = setOption.mock.calls[0][0] as {
+    xAxis?: { data?: string[] };
+    series?: { data?: number[] }[];
+  };
+  expect(option.xAxis?.data).toEqual(["Pune", "Bangalore"]);
+  expect(option.series?.[0]?.data).toEqual([300, 700]);
+  expect(el.textContent).not.toContain("This chart needs different data");
+});
+
 it("allows retry after a failed load and cancels on unmount", async () => {
   const init = vi.fn();
   let finish!: () => void;

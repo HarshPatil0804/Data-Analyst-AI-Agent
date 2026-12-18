@@ -7,6 +7,11 @@ import type { QueryResult } from "./duckdb";
 import type { ProviderId } from "./providers";
 import type { LocalPlan } from "./localAnalytics";
 import { describeActionableSqlError, repairSqlConversion } from "./sqlRecovery";
+import {
+  isGroupedQuery,
+  normalizeGroupedResult,
+  normalizeGroupedSql,
+} from "./analyticalNormalization";
 
 import type { ChartConfig } from "./llm";
 
@@ -277,6 +282,11 @@ export async function* runQueryWithRetries(
       }
 
       let executableSql = validation.sql;
+      const groupedSql = normalizeGroupedSql(executableSql, csvData);
+      if (groupedSql.changed) {
+        const normalizedValidation = validateSql(groupedSql.sql, csvData);
+        if (normalizedValidation.valid) executableSql = normalizedValidation.sql;
+      }
       yield { stage: "running-query", sql: executableSql };
       try {
         let result: QueryResult;
@@ -289,10 +299,16 @@ export async function* runQueryWithRetries(
           executableSql = repair.sql;
           yield { stage: "running-query", sql: executableSql };
           result = await deps.runSql(executableSql);
-          yield { stage: "done", result, attemptsUsed: attempt, sql: executableSql };
+          const normalizedResult = isGroupedQuery(executableSql, "sql")
+            ? normalizeGroupedResult(result, csvData, { code: executableSql, engine: "sql" }).result
+            : result;
+          yield { stage: "done", result: normalizedResult, attemptsUsed: attempt, sql: executableSql };
           return;
         }
-        yield { stage: "done", result, attemptsUsed: attempt };
+        const finalResult = isGroupedQuery(executableSql, "sql")
+          ? normalizeGroupedResult(result, csvData, { code: executableSql, engine: "sql" }).result
+          : result;
+        yield { stage: "done", result: finalResult, attemptsUsed: attempt };
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : "Query execution failed.";
@@ -329,7 +345,10 @@ export async function* runQueryWithRetries(
         }
         yield { stage: "running-query" };
         const result = await deps.runPython(code);
-        yield { stage: "done", result, attemptsUsed: attempt };
+        const finalResult = isGroupedQuery(code, "python")
+          ? normalizeGroupedResult(result, csvData, { code, engine: "python" }).result
+          : result;
+        yield { stage: "done", result: finalResult, attemptsUsed: attempt };
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : "Python execution failed.";

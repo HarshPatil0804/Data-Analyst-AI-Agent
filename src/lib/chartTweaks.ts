@@ -157,7 +157,7 @@ export async function localizedTweak(question: string) {
 export function parseChartTweak(question: string, language?: LanguageCode): ChartTweak | null {
   const q = question.normalize().toLowerCase().trim();
   if (
-    /\b(?:sum|average|count|sales|revenue|price|profits?|orders?|units|where|group by|top \d+|by (?!ascending|descending)\w+|chart of|table of|for (?!this|that|me)\w+)\b|बिक्री|कुल|विक्री|ventas|ventes/u.test(
+    /\b(?:sum|average|count|sales|revenue|price|profits?|orders?|units|where|group by|top \d+|by (?!ascending|descending)\w+|chart of|table of|for (?!this|that|me)\w+)\b|बिक्री|कुल|विक्री|राजस्व|महसूल|एकूण|ventas|ventes/u.test(
       q
     )
   )

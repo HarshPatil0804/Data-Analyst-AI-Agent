@@ -18,6 +18,11 @@ import type {
 } from "./dashboardTypes";
 import { MAX_FILTER_VALUES, MAX_TOP_N } from "./dashboardTypes";
 import { parseNumericLike } from "./numericNormalization";
+import {
+  isGeographicDimensionColumn,
+  normalizedDimensionDisplay,
+  normalizedDimensionKey,
+} from "./analyticalNormalization";
 
 export interface ComputationResult {
   status: "ready" | "snapshot" | "stale" | "error";
@@ -159,31 +164,8 @@ function normalizeText(value: unknown): string {
   return String(value ?? "");
 }
 
-const GEO_DIMENSION_PATTERN = /^(region|city|state|province|district|country|country_code|location|origin|destination)$/i;
-
 function isGeoDimension(column: string): boolean {
-  return GEO_DIMENSION_PATTERN.test(column.trim());
-}
-
-function normalizedDimensionKey(column: string, value: unknown): string {
-  const text = normalizeText(value);
-  return isGeoDimension(column) ? text.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase() : text;
-}
-
-function normalizedDimensionDisplay(value: unknown): string {
-  const text = normalizeText(value).normalize("NFC").trim().replace(/\s+/g, " ");
-  return text
-    .split(" ")
-    .map((word) => {
-      if (!word) return word;
-      const letters = word.replace(/[^\p{L}]/gu, "");
-      // Normalize inconsistent casing while preserving short acronyms such as USA/UK.
-      if (letters.length > 0 && (word === word.toLowerCase() || (word === word.toUpperCase() && letters.length > 3))) {
-        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-      }
-      return word;
-    })
-    .join(" ");
+  return isGeographicDimensionColumn(column);
 }
 
 function dateOnlyMs(value: string): number | null {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "../contexts/LanguageContext";
+import { detectLanguage, getLanguage } from "../lib/language";
 import {
   filterVoicesForLocale,
   getSpeechVoices,
@@ -51,7 +52,12 @@ function readStoredVoice(): string {
 
 export function SpeechPlayer({ text }: SpeechPlayerProps) {
   const { t } = useTranslation();
-  const { voiceLocale } = useLanguage();
+  const { voiceLanguage, responseLanguage } = useLanguage();
+  const speechLocale = useMemo(() => {
+    if (voiceLanguage !== "auto") return getLanguage(voiceLanguage).speechLocale;
+    if (responseLanguage !== "auto") return getLanguage(responseLanguage).speechLocale;
+    return getLanguage(detectLanguage(text)).speechLocale;
+  }, [voiceLanguage, responseLanguage, text]);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => getSpeechVoices());
   const [selectedVoice, setSelectedVoice] = useState<string>(readStoredVoice);
   const [rate, setRate] = useState<number>(readStoredRate);
@@ -62,8 +68,8 @@ export function SpeechPlayer({ text }: SpeechPlayerProps) {
   const supported = isSpeechSynthesisSupported();
 
   const matchingVoices = useMemo(
-    () => filterVoicesForLocale(voices, voiceLocale),
-    [voices, voiceLocale]
+    () => filterVoicesForLocale(voices, speechLocale),
+    [voices, speechLocale]
   );
 
   const activeVoice = useMemo(() => {
@@ -81,7 +87,13 @@ export function SpeechPlayer({ text }: SpeechPlayerProps) {
     if (!supported) return;
     refreshVoices();
     const unsubscribe = subscribeVoicesChanged(refreshVoices);
-    return unsubscribe;
+    // Some browsers populate voices only after the first tick even when no
+    // voiceschanged event is delivered; one delayed refresh covers that case.
+    const timer = window.setTimeout(refreshVoices, 300);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
   }, [supported, refreshVoices]);
 
   useEffect(() => {
@@ -129,7 +141,7 @@ export function SpeechPlayer({ text }: SpeechPlayerProps) {
       setMessage(t("voice.unsupported"));
       return;
     }
-    const voice = pickVoice(voiceLocale, activeVoice || undefined, voices);
+    const voice = pickVoice(speechLocale, activeVoice || undefined, voices);
     if (!voice) {
       setStatus("novoice");
       setMessage(t("voice.noVoice"));
@@ -139,7 +151,7 @@ export function SpeechPlayer({ text }: SpeechPlayerProps) {
     speechEvents.dispatchEvent(new Event("speech-start"));
     const started = speak({
       text,
-      locale: voiceLocale,
+      locale: speechLocale,
       voiceURI: voice.voiceURI,
       rate,
       onStart: () => {
@@ -157,13 +169,15 @@ export function SpeechPlayer({ text }: SpeechPlayerProps) {
     if (!started) {
       setMessage(t("voice.noVoice"));
     }
-  }, [activeVoice, messageForError, rate, supported, t, text, voiceLocale, voices]);
+  }, [activeVoice, messageForError, rate, supported, t, text, speechLocale, voices]);
 
   useEffect(() => {
     if (!autoPlay || !text || !supported) return;
     if (lastAutoText.current === text) return;
-    lastAutoText.current = text;
+    // Do not mark the text as attempted until a matching voice exists. Voices
+    // often load asynchronously after the answer text is already rendered.
     if (matchingVoices.length === 0) return;
+    lastAutoText.current = text;
     beginSpeak();
   }, [autoPlay, beginSpeak, matchingVoices.length, supported, text]);
 

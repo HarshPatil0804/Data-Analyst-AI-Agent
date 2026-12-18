@@ -194,6 +194,8 @@ export interface ResolvedLocationSummary {
   unmatched: string[];
   ambiguous: { value: string; candidates: CityRecord[] }[];
   missingCount: number;
+  /** Number of input rows that resolved to a verified location. */
+  matchedCount: number;
   countryContext?: string;
   reference: { source: string; version: string; license: string; sha256: string };
 }
@@ -211,10 +213,12 @@ export function resolveLocationValues(
   const unmatched = new Set<string>();
   const ambiguous = new Map<string, { value: string; candidates: CityRecord[] }>();
   let missingCount = 0;
+  let matchedCount = 0;
   for (const value of values) {
     const res = resolveCityName(index, value, context);
     if (res.status === "missing") missingCount += 1;
     else if (res.status === "matched" && res.match) {
+      matchedCount += 1;
       matched.set(`${res.match.n}|${res.match.s}|${res.match.c}`, res.match);
     } else if (res.status === "ambiguous") {
       const raw = res.raw.toLowerCase();
@@ -226,6 +230,7 @@ export function resolveLocationValues(
     unmatched: [...unmatched].sort(),
     ambiguous: [...ambiguous.values()],
     missingCount,
+    matchedCount,
     countryContext: country,
     reference: {
       source: index.reference.source,
@@ -239,9 +244,15 @@ export function resolveLocationValues(
 export interface GeographyColumnAssessment {
   name: string;
   role: "city" | "state" | "country" | "latitude" | "longitude" | "origin" | "destination" | "region";
+  /** Distinct raw non-empty strings before normalization. */
   distinctValues: number;
   missing: number;
+  /** Distinct normalized locations with a verified match. */
   matchedLocations: number;
+  /** Rows whose value resolved to a verified location. */
+  matchedRows: number;
+  /** Share of all dataset rows with a verified location match (0-1). */
+  coverage: number;
   unmatchedValues: string[];
   ambiguousValues: { value: string; candidates: { name: string; state: string; country: string }[] }[];
   confidence: number;
@@ -355,6 +366,8 @@ export async function assessGeography(csv: ParsedCsv): Promise<GeographyAssessme
       distinctValues: distinct,
       missing,
       matchedLocations,
+      matchedRows: res.matchedCount,
+      coverage: csv.totalRows > 0 ? res.matchedCount / csv.totalRows : 0,
       unmatchedValues: res.unmatched,
       ambiguousValues,
       confidence:
@@ -375,6 +388,8 @@ export async function assessGeography(csv: ParsedCsv): Promise<GeographyAssessme
       const values = csv.rows.map((r) => r[col.name]);
       const res = resolveLocationValues(index, values, { country: countryContext, inferCountry: false });
       assessment.matchedLocations = res.matched.length;
+      assessment.matchedRows = res.matchedCount;
+      assessment.coverage = csv.totalRows > 0 ? res.matchedCount / csv.totalRows : 0;
       assessment.unmatchedValues = res.unmatched;
       assessment.ambiguousValues = res.ambiguous.map((a) => ({
         value: a.value,
@@ -426,19 +441,18 @@ export async function assessGeography(csv: ParsedCsv): Promise<GeographyAssessme
       : "Needs genuine origin and destination fields (for example origin/destination names or source/destination latitude and longitude). This dataset does not contain them, so no routes can be drawn.";
 
   const citySummary = bestCity
-    ? `Column "${bestCity.name}" has ${bestCity.distinctValues} distinct non-empty value(s): ${bestCity.matchedLocations} matched location(s)` +
-      (bestCity.unmatchedValues.length ? `, ${bestCity.unmatchedValues.length} unmatched value(s)` : "") +
-      (bestCity.ambiguousValues.length ? `, ${bestCity.ambiguousValues.length} ambiguous value(s)` : "") +
-      `, ${bestCity.missing} missing value(s).`
+    ? `Column "${bestCity.name}": ${bestCity.distinctValues} distinct raw non-empty value(s); ` +
+      `${bestCity.matchedLocations} normalized unique location(s) matched; ` +
+      `matched coverage ${bestCity.matchedRows} of ${csv.totalRows} row(s) (${(bestCity.coverage * 100).toFixed(1)}%); ` +
+      `${bestCity.missing} missing location row(s); ` +
+      `${bestCity.unmatchedValues.length} unmatched value(s); ` +
+      `${bestCity.ambiguousValues.length} ambiguous value(s).`
     : "No column has verified geographic city values.";
 
   const summary = [
     citySummary,
     countryContext ? `Inferred country context: ${countryContext}.` : "",
-    `Geographic bubble map: ${bubbleSupported ? "supported" : "not supported"} — ${bubbleReason}`,
-    `Geographic heatmap: ${heatSupported ? "supported" : "not supported"} — ${heatReason}`,
-    `Choropleth map: ${choroplethSupported || hasResolvedCities ? "conditional" : "not supported"} — ${choroplethReason}`,
-    `Geographic flow map: ${flowSupported ? "supported" : "not supported"} — ${flowReason}`,
+    `Reference: ${index.reference.source} ${index.reference.version} (${index.reference.license}; approximate city centers).`,
   ]
     .filter(Boolean)
     .join(" ");

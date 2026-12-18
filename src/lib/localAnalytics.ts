@@ -9,6 +9,7 @@ import {
   resolveLocationValues,
 } from "./geoCityLookup";
 import { profileDataset } from "./semanticProfiling";
+import { normalizedSqlColumn } from "./analyticalNormalization";
 
 export type LocalPlan =
   | { engine: "meta"; narrative: string; explanation?: string }
@@ -62,10 +63,7 @@ function numericExpression(csv: ParsedCsv, column: string): string {
 }
 
 function normalizeSqlColumn(column: string): string {
-  // DuckDB-WASM does not provide INITCAP; use portable core string functions
-  // to normalize case for grouping while preserving the original column.
-  const trimmed = `TRIM(${quoteIdent(column)})`;
-  return `UPPER(SUBSTR(${trimmed}, 1, 1)) || LOWER(SUBSTR(${trimmed}, 2))`;
+  return normalizedSqlColumn(column);
 }
 
 function localizedCopy(
@@ -246,7 +244,7 @@ export async function buildLocalPlan(
           engine: "meta",
           explanation: "Geographic identification based on name and value checks.",
           narrative: cityCol
-            ? `Column "${cityCol.name}" has ${cityCol.distinctValues} distinct non-empty value(s), but none matched verified geographic city names in the bundled Natural Earth reference (${cityCol.unmatchedValues.length} unmatched). These values may be business regions, territories or other categories, not confirmed city names. No values were sent to an external geocoder.`
+            ? `Column "${cityCol.name}" has ${cityCol.distinctValues} distinct raw non-empty value(s), but 0 normalized unique locations matched verified geographic city names in the bundled Natural Earth reference. Missing location rows: ${cityCol.missing}. Unmatched values: ${cityCol.unmatchedValues.length}. Ambiguous values: ${cityCol.ambiguousValues.length}. These values may be business regions, territories or other categories, not confirmed city names. No values were sent to an external geocoder.`
             : "No column in this dataset has a geographic field name or verified geographic city values. Values were checked against the bundled Natural Earth populated-places reference; no values are sent to an external geocoder.",
         };
       }
@@ -260,28 +258,32 @@ export async function buildLocalPlan(
       const country = geography.countryContext ?? inferCountryContext(cityIndex, values);
       const resolved = resolveLocationValues(cityIndex, values, { country, inferCountry: false });
       const names = resolved.matched.map((c) => c.n).sort();
-      const missing = csv.rows.filter((r) => String(r[cityCol.name] ?? "").trim() === "").length;
+      const missing = resolved.missingCount;
       const ambiguous = cityCol.ambiguousValues.map((a) => a.value);
       const unmatched = cityCol.unmatchedValues;
+      const coverage = csv.totalRows > 0 ? (resolved.matchedCount / csv.totalRows) * 100 : 0;
       return {
         engine: "meta",
         explanation: `Geographic identification for "${cityCol.name}".`,
         narrative:
           `Yes. Column "${cityCol.name}" contains geographic city names. ` +
-          `It has ${rawDistinct} distinct raw non-empty value(s), which resolve to ${names.length} identifiable city name(s): ${names.join(", ") || "none"}` +
-          (country ? ` (inferred country context: ${country})` : "") +
-          `. Missing values: ${missing}.` +
-          (ambiguous.length > 0 ? ` Ambiguous values: ${ambiguous.join(", ")}.` : "") +
-          (unmatched.length > 0 ? ` Unmatched values: ${unmatched.join(", ")}.` : "") +
-          " Matching is deterministic and offline; no coordinates are invented and no external geocoder is called.",
+          `Raw distinct non-empty values: ${rawDistinct}. ` +
+          `Normalized unique locations: ${names.length} identifiable city name(s)` +
+          (names.length > 0 ? ` — ${names.join(", ")}` : "") +
+          `. Matched coverage: ${resolved.matchedCount} of ${csv.totalRows} row(s) (${coverage.toFixed(1)}%). ` +
+          `Missing location rows: ${missing}. ` +
+          (ambiguous.length > 0 ? `Ambiguous values (${ambiguous.length}): ${ambiguous.join(", ")}. ` : "Ambiguous values: 0. ") +
+          (unmatched.length > 0 ? `Unmatched values (${unmatched.length}): ${unmatched.join(", ")}. ` : "Unmatched values: 0. ") +
+          (country ? `Inferred country context: ${country}. ` : "") +
+          "Matching is deterministic and offline; no coordinates are invented and no external geocoder is called.",
       };
     }
     const m = geography.supportedMaps;
     const city = geography.cityColumns[0];
     const extraColumns = [
-      "Bubble map and weighted heatmap: latitude and longitude columns, or a city/location column that matches the offline reference.",
-      "Choropleth: country or state values plus matching verified boundary geometry. Built-in Natural Earth coverage excludes India and nearby countries; India state boundaries require user-supplied GeoJSON.",
-      "Flow map: genuine origin and destination columns (names or coordinates); routes are never fabricated.",
+      "Bubble map/heatmap: latitude and longitude columns, or a city/location column with verified names.",
+      "Choropleth: matching verified boundary GeoJSON for states; built-in coverage excludes India.",
+      "Flow map: genuine origin and destination columns; routes are never fabricated.",
     ];
     return {
       engine: "meta",
@@ -290,10 +292,11 @@ export async function buildLocalPlan(
         (city
           ? `Geographic assessment: ${geography.summary} `
           : `Geographic assessment: no verified city column was found. ${geography.summary} `) +
-        `Supported now: bubble map = ${m.geoBubble.supported ? "yes" : "no"}; heatmap = ${m.geoHeatmap.supported ? "yes" : "no"}; ` +
-        `choropleth = ${m.choropleth.supported ? "yes" : "conditional"}; flow map = ${m.geoFlow.supported ? "yes" : "no"}. ` +
-        `Additional columns or files required: ${extraColumns.join(" ")} ` +
-        `Reference data: ${geography.reference.source} ${geography.reference.version} (${geography.reference.license}).`,
+        `Map support: bubble map = ${m.geoBubble.supported ? "yes" : "no"} (${m.geoBubble.reason}); ` +
+        `heatmap = ${m.geoHeatmap.supported ? "yes" : "no"} (${m.geoHeatmap.reason}); ` +
+        `choropleth = ${m.choropleth.supported ? "yes" : "conditional"} (${m.choropleth.reason}); ` +
+        `flow map = ${m.geoFlow.supported ? "yes" : "no"} (${m.geoFlow.reason}). ` +
+        `Required additions: ${extraColumns.join(" ")}`,
     };
   }
 
@@ -356,7 +359,7 @@ export async function buildLocalPlan(
       const country = geography.countryContext;
       const resolved = regionCol
         ? resolveLocationValues(cityIndex, values, { country, inferCountry: true })
-        : { matched: [], unmatched: [], ambiguous: [], missingCount: 0, countryContext: country };
+        : { matched: [], unmatched: [], ambiguous: [], missingCount: 0, matchedCount: 0, countryContext: country };
       const stateMap = new Map<string, string>();
       if (resolved.matched.length > 0) {
         const context = { country: resolved.countryContext };

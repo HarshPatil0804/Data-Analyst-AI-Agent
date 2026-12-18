@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { isGeo } from "../lib/geoFields";
 import type { ECharts } from "echarts/core";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import type { QueryResult } from "../lib/duckdb";
 
 import { useTheme } from "../contexts/ThemeContext";
 import { BigNumberDisplay } from "./BigNumberDisplay";
-import { validateChartConfig } from "../lib/chartConfig";
+import { resolveChartConfig } from "../lib/chartConfig";
 import { downloadChartDataUrl } from "../lib/downloadChartPng";
 import type { DashboardGeoConfig } from "../lib/dashboardTypes";
 
@@ -108,9 +108,13 @@ export function ChartViewer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
 
-  // Treat model-generated chart config as untrusted and validate it against
-  // the real result columns.
-  const safeChart = useMemo(() => validateChartConfig(chart, result.columns), [chart, result.columns]);
+  // Model-authored chart config is untrusted. Structural validation stays strict;
+  // axis hints are resolved against real result columns and real data roles so a
+  // swapped/case-mismatched provider binding cannot suppress a valid bar chart.
+  const safeChart = useMemo(
+    () => resolveChartConfig(chart, result.columns, result.rows),
+    [chart, result.columns, result.rows]
+  );
 
   const alternative = useMemo(() => recommend(result), [result]);
   const initialType = useMemo<DisplayChartType>(() => {
@@ -132,11 +136,22 @@ export function ChartViewer({
     result: QueryResult;
     type: DisplayChartType;
   } | null>(null);
-  const activeType =
+  const [geoFallback, setGeoFallback] = useState<{
+    base: DisplayChartType;
+    result: QueryResult;
+  } | null>(null);
+  const [showGeoPanel, setShowGeoPanel] = useState(false);
+  const requestedType =
     manualType && manualType.base === initialType && manualType.result === result
       ? manualType.type
       : initialType;
+  const fallbackApplies = Boolean(
+    geoFallback && geoFallback.base === initialType && geoFallback.result === result
+  );
+  const geoFallbackActive = fallbackApplies && requestedType === "choropleth" && !showGeoPanel;
+  const activeType: DisplayChartType = geoFallbackActive ? "bar" : requestedType;
   const setActiveType = (type: DisplayChartType) => {
+    setShowGeoPanel(type === "choropleth");
     setManualType({ base: initialType, type, result });
     onTypeChange?.(type);
   };
@@ -146,29 +161,66 @@ export function ChartViewer({
     if (cols.length === 0) return { xAxisKey: "", yAxisKey: "" };
     if (cols.length === 1) return { xAxisKey: cols[0], yAxisKey: cols[0] };
 
+    const rows = result.rows;
+    const numericCols = cols.filter((c) => rows.some((row) => Number.isFinite(numberOf(row[c]))));
+    const labelCols = cols.filter((c) => !numericCols.includes(c));
+    const measureOrderTypes = [
+      "scatter",
+      "bubble",
+      "heatmap",
+      "parallel",
+      "candlestick",
+      "gauge",
+      "geoBubble",
+      "geoHeatmap",
+      "geoFlow",
+    ];
+    const keepsMeasureOrder = measureOrderTypes.includes(activeType);
+
     let x = safeChart?.xAxis && cols.includes(safeChart.xAxis) ? safeChart.xAxis : "";
     let y = safeChart?.yAxis && cols.includes(safeChart.yAxis) ? safeChart.yAxis : "";
 
+    if (!keepsMeasureOrder && labelCols.length > 0 && numericCols.length > 0) {
+      // Standard categorical charts always bind a label column to x and a numeric
+      // measure to y, even if a provider reversed or misnamed the axis hints.
+      if (!x || !labelCols.includes(x)) x = labelCols[0];
+      if (!y || !numericCols.includes(y) || y === x) y = numericCols.find((c) => c !== x) ?? numericCols[0];
+      return { xAxisKey: x, yAxisKey: y };
+    }
+
     if (!x) {
-      const nonNumeric = cols.find((c) => !result.rows.some((row) => Number.isFinite(numberOf(row[c]))));
-      x = nonNumeric || cols[0];
+      x = labelCols[0] || cols[0];
     }
 
     if (!y) {
-      const numeric = cols.find(
-        (c) => c !== x && result.rows.some((row) => Number.isFinite(numberOf(row[c])))
-      );
-      y = numeric || cols.find((c) => c !== x) || cols[1] || cols[0];
+      y = numericCols.find((c) => c !== x) || cols.find((c) => c !== x) || cols[1] || cols[0];
     }
 
     return { xAxisKey: x, yAxisKey: y };
-  }, [safeChart, result]);
+  }, [safeChart, result, activeType]);
+
+  const handleChoroplethFallback = useCallback(() => {
+    // Only switch when a real bar chart can be built from the same result.
+    if (!optionsFor("bar", result, xAxisKey, yAxisKey)) return;
+    setGeoFallback((previous) =>
+      previous && previous.base === initialType && previous.result === result
+        ? previous
+        : { base: initialType, result }
+    );
+  }, [initialType, result, xAxisKey, yAxisKey]);
+
+  const handleChoroplethAvailable = useCallback(() => {
+    setGeoFallback(null);
+    setShowGeoPanel(false);
+  }, []);
 
   const [measure, setMeasure] = useState<{ result: QueryResult; key: string }>();
   const distribution = activeType === "histogram" || activeType === "boxplot";
   const measureKey = distribution && measure?.result === result ? measure.key : yAxisKey;
   const label =
-    safeChart?.type === activeType && safeChart.title ? safeChart.title : t("chart." + activeType);
+    (safeChart?.type === activeType || geoFallbackActive) && safeChart?.title
+      ? safeChart.title
+      : t("chart." + activeType);
   const validCount = distribution
     ? result.rows.filter((r) => Number.isFinite(numberOf(r[measureKey]))).length
     : 0;
@@ -422,6 +474,22 @@ export function ChartViewer({
         </div>
       </div>
 
+      {fallbackApplies && (
+        <div
+          data-geo-fallback
+          role="status"
+          className="clay-inset p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <span>{t(geoFallbackActive ? "geo.showingBar" : "geo.fallbackOpen")}</span>
+          <button
+            type="button"
+            className="clay clay-pressable px-2.5 py-1 text-xs"
+            onClick={() => setShowGeoPanel((value) => !value)}
+          >
+            {t(showGeoPanel ? "geo.preferBar" : "geo.openMap")}
+          </button>
+        </div>
+      )}
       {distribution && (
         <label className="text-xs">
           {t("viz.measure")}{" "}
@@ -453,6 +521,8 @@ export function ChartViewer({
           presetGeo={geoConfig}
           onConfigChange={onGeoConfigChange}
           onPin={onPinToDashboard ? handleGeoPin : undefined}
+          onChoroplethFallback={handleChoroplethFallback}
+          onChoroplethAvailable={handleChoroplethAvailable}
           onSelection={(selection) => {
             if (!onSelect) return;
             if (!selection) {

@@ -17,7 +17,7 @@ The confirmed real-world failures were reproduced with a deterministic 1,977-row
 - Latin-script language detection no longer triggers on substrings such as `que` inside `unique` or `region`; explicit response language wins and is preserved across provider fallback.
 - Dashboard aggregation uses normalized numeric parsing and case-insensitive geographic grouping/filtering.
 
-All automated checks passed on the final tree: 512/512 unit/API tests (54 files), zero TypeScript errors (standard and Vercel-compatible), zero lint errors (11 pre-existing warnings), 3/3 security tests, 31/31 static audit checks, 0 npm vulnerabilities, production build and distribution check passed. Browser QA passed for existing chart, geographic, engine/Pyodide and dashboard suites plus a new 13-question real-world acceptance run (0 `/api/generate-query` calls). Live provider quality, deployed Vercel preview inspection and India choropleth geometry remain unverified; verdict is **CONDITIONAL PASS**.
+All automated checks passed on the final tree: 537/537 unit/API tests (57 files), zero TypeScript errors (standard and Vercel-compatible), zero lint errors (11 pre-existing warnings), 3/3 security tests, 31/31 static audit checks, 0 npm vulnerabilities, production build and distribution check passed. Browser QA passed for existing chart, geographic, engine/Pyodide, dashboard, final-dashboard and final-release suites, the 13-question local real-world acceptance run (0 `/api/generate-query` calls) and a new 5-turn provider regression covering Hindi, Marathi, English, raw DISTINCT and choropleth fallback. Follow-up root causes, Marathi voice verification and the TTS fallback evaluation are recorded in section 23. Live provider quality, deployed Vercel preview inspection and India choropleth geometry remain unverified; verdict is **CONDITIONAL PASS**.
 
 ## 2. Confirmed root causes
 
@@ -142,6 +142,7 @@ All bundled sources are Natural Earth v5.1.2 derivatives (public domain, commerc
 | Suite | Before | After |
 |---|---:|---:|
 | Application/API Vitest tests | 473 passed | 512 passed (54 files) |
+| Follow-up Vitest tests (voice + Preview regressions) | 512 passed (54 files) | 537 passed (57 files) |
 | New regression tests | 0 | 39 (numeric 7, semantic 3, real-world regression 14, SQL recovery 3, orchestrator local/recovery 4, provider/language fallback 4, dashboard real-world 3, performance 1) |
 | Security verification tests | 3 passed | 3 passed |
 | Static security audit | 31/31 | 31/31 |
@@ -215,7 +216,8 @@ Gzip values in the table are measured by compressing each built file with Node z
 - `f066946` — `test: add synthetic real-world sales regressions and browser acceptance`
 - `cfff866` — `docs: record real-world data, geography and verification results`
 - `8ef1fae` — `fix: tighten local intent matching and isolate rate-limit test`
-- Documentation update commit containing the bundle comparison and 512-test count: branch HEAD after this report update (SHA reported in the final handoff message).
+- Documentation update commit containing the bundle comparison and 512-test count: `86098a9` (`docs: record bundle baseline comparison and final test count`).
+- Follow-up commit containing the Marathi voice work, Preview fixes, tests, browser regression and this report section: recorded and amended locally after verification (the implementation commit SHA is also reported in the final handoff message).
 - Previous remote HEAD before the approved feature-branch push: `9d3af6f1db31d7fd1d0eba1f9271d28b20005003` (no merge, no force-push).
 
 ## 22. Release readiness verdict
@@ -223,3 +225,65 @@ Gzip values in the table are measured by compressing each built file with Node z
 **CONDITIONAL PASS**
 
 All locally executable analytical, regression, type, lint, build, distribution, security, performance and headless browser checks passed, including actual browser Pyodide IQR execution and 13 local real-world questions without provider calls. Full production readiness is not claimed because live provider quality, deployed preview inspection, production Supabase/Upstash isolation, manual visual review, licensing confirmations and verified India boundary geometry remain outstanding.
+
+## 23. Follow-up verification: Marathi voice and Preview regressions (18 December 2026)
+
+### 23.1 Confirmed root causes and fixes
+
+| Finding | Root cause | Fix |
+|---|---|---|
+| Provider SQL grouped geographic results differed from local results | Local SQL normalized geographic keys, but provider SQL grouped raw case/whitespace variants; provider Python `groupby` results were not normalized. | Shared `analyticalNormalization.ts`: deterministic rewriting of simple provider SQL `GROUP BY` geographic dimensions to the same trimmed/case-normalized expression; additive grouped-result merge safety net for SQL and Python `groupby`; raw `SELECT DISTINCT`/list outputs and non-additive measures are never merged or rewritten. Provider prompt updated with grouping and axis-role rules. |
+| Bar chart binding failed for provider output | Strict chart validation rejected valid provider configs when axis hints had different casing/spacing or reversed category/measure roles. | Kept strict `validateChartConfig`; added separate `resolveChartConfig` for rendering, resolving real columns/roles and swapping categorical/measure bindings when needed. `ChartViewer` binds label to x and numeric measure to y for standard categorical charts. |
+| Empty choropleth panel for India locations | Built-in Natural Earth world layer excludes India; provider map path showed an empty map instead of a usable fallback. | `GeoView` reports zero matched built-in geometry; `ChartViewer` switches to a bar chart of the same totals with a banner and button to reopen the map/import panel for verified GeoJSON. New `geo.*` keys exist in all 12 locales. |
+| Marathi revenue question swallowed as a display tweak | The localized tweak guard recognized Hindi “कुल” but not Marathi “महसूल/एकूण” or Hindi “राजस्व”, so a full Marathi bar-chart question could become a display-only tweak. | Expanded the analytical-term guard in `chartTweaks.ts`; added unit and browser regressions. |
+| Speech used the wrong locale / autoplay missed late voices | `SpeechPlayer` used only the voice-language context, and marked text as auto-played before any matching voice was available. | Locale now derives from explicit voice language, then explicit response language, then detected text language; delayed voice refresh added; autoplay waits for a matching voice without substituting Hindi/English. |
+| Geographic reporting confused distinct raw values with matched coverage | Narrative reported raw distinct and matched location counts without clear row coverage, missing, unmatched and ambiguous separation. | `geoCityLookup.ts` adds matched row/coverage counts; local geographic identification/capability narratives report raw distinct, normalized unique locations, matched row coverage, missing, unmatched, ambiguous and reference source/version. |
+
+### 23.2 Files changed in this follow-up
+
+Modified: `api/generate-query.ts`, `src/components/ChartViewer.tsx`, `src/components/GeoView.tsx`, `src/components/SpeechPlayer.tsx`, `src/lib/chartConfig.ts`, `src/lib/chartTweaks.ts`, `src/lib/dashboardEngine.ts`, `src/lib/geoCityLookup.ts`, `src/lib/localAnalytics.ts`, `src/lib/queryOrchestrator.ts`, `src/lib/speech.ts`, all 12 `src/i18n/locales/*.json`, and tests `ChartViewer.test.ts`, `chartConfig.test.ts`, `chartTweaks.test.ts`, `queryOrchestrator.realWorld.test.ts`, `realWorldRegression.test.ts`, `speech.test.ts`, plus this report.
+
+Added: `src/lib/analyticalNormalization.ts`, `src/lib/speechText.ts`, tests `analyticalNormalization.test.ts`, `speechText.test.ts`, `SpeechPlayer.test.ts`, and browser regression `eval/chart-browser/final-preview-regression.mjs`.
+
+### 23.3 Marathi voice verification
+
+- Recognizer uses `mr-IN`, preserves Devanagari and mixed Marathi-English transcripts, and keeps consent/permission controls and graceful unsupported/error handling.
+- Voice matching ranks exact `mr-IN` over generic `mr`/region variants and prefers local voices; Hindi/English are never substituted. If no Marathi voice exists, the player shows an unavailable-voice message and does not speak.
+- `prepareSpeechText` expands Marathi currency (₹, Rs, INR and number + रुपये), Indian lakh/crore numbers, percentages, decimals, ISO dates and plain numbers, strips markdown and preserves mixed Marathi-English terms. The five supplied Marathi analytical sentences were tested unchanged.
+- `SpeechPlayer` now handles asynchronously discovered voices, delayed refresh, autoplay after voice arrival, speed, play/pause/resume/stop/replay and explicit unavailable-voice behavior. Tests are mocked DOM/Web Speech API tests; actual audible microphone/speaker quality was not verified in this headless environment.
+
+### 23.4 Marathi TTS fallback evaluation and limitation
+
+| Option | Licence / fit | Size, latency and privacy | Decision |
+|---|---|---|---|
+| Browser/OS voices (`mr-IN`) | No bundle or server cost; native to browser/OS | Availability depends on OS/browser and installed voice packs; Chrome desktop/Android may expose no `mr-IN`. Speech stays in browser when available. | Integrated as primary path; explicit unavailable state when absent. |
+| `facebook/mms-tts-mar` | CC-BY-NC-4.0 | Not suitable for commercial use. | Rejected on licence. |
+| `ai4bharat/indic-parler-tts` | Apache-2.0; Marathi supported, gated repository contact agreement | ~0.9B parameters (937.8M), PyTorch/server-class; not practical for browser or serverless Vercel. | Not integrated; too heavy/gated. |
+| `AI4Bharat/Indic-TTS` | MIT code; FastPitch/HiFi-GAN checkpoints via Bhashini | PyTorch checkpoint pipeline, not browser-ready; large runtime/memory and operational limits. | Not integrated. |
+| `sulabhkatiyar/indic-tiny-tts-marathi` | CC-BY-4.0 weights + MIT code; speaker-consent note | ~22.5M parameters, ~90 MB quantized; CPU ~7× real-time on x86; Devanagari-only frontend skips Latin English and does not fully normalize numbers/currency. | Not integrated; mixed Marathi-English and frontend quality risks remain. |
+| `Oomni/mithi-tiny` | Apache-2.0; 13.2M, under 10 MB weights, 11 Indian languages including Marathi | Demo requires ONNX Runtime Web plus Pyodide/espeak text frontend; no published quality evaluation. | Not integrated; practical frontend and validation gaps. |
+| `shreyask/bol-tts-marathi-onnx` | Kokoro Marathi fine-tune | FP32 ~326 MB, WebGPU and ~30 s first load; maintainability/quality uncertain. | Not integrated; too heavy for initial use. |
+
+No safe browser/Vercel Marathi TTS fallback was confirmed that improves on native `mr-IN` without unacceptable licence, size, latency, mixed-text or maintainability risk. The product therefore documents this limitation: use an available `mr-IN` voice, and fail clearly without substituting another language when none exists.
+
+### 23.5 Before-and-after analytical and UI results
+
+| Check | Before | After (verified) |
+|---|---|---|
+| Provider SQL grouped revenue (Hindi/Marathi/English) | Raw case variants could produce >7 rows; reversed/case-mismatched chart axes could hide the bar chart. | Rewritten SQL normalizes geographic groups; 7 rows with Pune, Bangalore, Delhi, Kolkata, Hyderabad, Mumbai, Chennai; bar canvas rendered in all three languages. |
+| Provider Python `groupby` revenue | Case variants could remain separate. | Additive grouped results merge to normalized labels; test result Pune 500, Mumbai 500. |
+| Raw distinct provider query | Risk of merging/losing raw values. | Raw SQL unchanged; 22 rows preserved including null and both `PUNE`/`pune`. |
+| Provider India choropleth | Empty map / no usable fallback. | Built-in zero-match triggers bar chart with same totals, banner and reopen-map/import GeoJSON control; toggle verified in browser. |
+| Local real-world acceptance | 13 local turns, 0 provider calls. | Still 13 turns, 0 `/api/generate-query` calls, Local badge and all assertions pass. |
+| Browser provider regression | Not present. | New 5-turn run: all 5 questions reached mocked provider, SQL rewrite visible, 0 console/page errors, only existing `cdn.jsdelivr.net` external host. |
+
+### 23.6 Final measured checks
+
+- `npm test`: **537/537** tests passed in **57 files** (+25 tests and +3 files from the earlier 512/54 tree).
+- `npm run typecheck`: exit 0; `npm run typecheck:vercel`: exit 0.
+- `npm run lint`: exit 0, **0 errors, 11 warnings** (the same existing warning categories; no new lint error).
+- `npm run build`: exit 0. Current entry `dist/assets/index-BilBIi0X.js` is **574,932 B raw / 183,185 B gzip** (Node zlib); `dist/assets` contains **37 files, 3,002,199 B raw / 953,918 B gzip**. Geospatial data remains in lazy chunks (`geoCityData`, `geoLand`, `geoWorld`); Pyodide Node-builtin externalization warnings remain pre-existing.
+- `npm audit` and `npm audit --omit=dev`: **0 vulnerabilities** each.
+- `node --test eval/security/verification.test.mjs`: **3/3 passed**; `node eval/security/static-audit.mjs`: **31/31 passed**.
+- Browser suites: `run.mjs` 28 chart types passed; `run.mjs geo` passed; `run.mjs engines` passed on isolated retry after the first run timed out loading Pyodide from `cdn.jsdelivr.net`; `dashboard.mjs` `DASHBOARD QA PASS`; `final-dashboard.mjs` `FINAL DASHBOARD QA PASS`; `final-release.mjs` `FINAL RELEASE VERIFICATION PASS` with 0 console errors; `real-world.mjs` 13 local turns passed; `final-preview-regression.mjs` 5 provider turns passed.
+- TTS/voice tests are mocked Web Speech API tests. Live audible playback, microphone permissions on real devices, real provider network calls and deployed Vercel Preview inspection remain manual/out-of-scope checks; no push or production setting change was performed in this follow-up.

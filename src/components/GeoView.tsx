@@ -23,6 +23,8 @@ interface Props {
   onConfigChange?: (config: DashboardGeoConfig) => void;
   onPin?: (config: DashboardGeoConfig) => void;
   onSelection?: (event: GeoSelection | null) => void;
+  onChoroplethFallback?: () => void;
+  onChoroplethAvailable?: () => void;
   fallback: () => void;
 }
 export default function GeoView({
@@ -35,6 +37,8 @@ export default function GeoView({
   presetGeo,
   onConfigChange,
   onPin,
+  onChoroplethFallback,
+  onChoroplethAvailable,
 }: Props) {
   const { t, i18n } = useTranslation();
   const regions = type === "choropleth",
@@ -126,6 +130,30 @@ export default function GeoView({
     [result, config, index, manual, upload, cityLookup]
   );
   const { marks } = info;
+  const builtInChoroplethUnavailable =
+    regions &&
+    !isCustom &&
+    Boolean(map) &&
+    !error &&
+    !info.missing &&
+    !info.excessive &&
+    Boolean(fields.region && fields.measure) &&
+    result.rows.length > 0 &&
+    info.matched === 0;
+  useEffect(() => {
+    if (builtInChoroplethUnavailable) onChoroplethFallback?.();
+  }, [builtInChoroplethUnavailable, onChoroplethFallback]);
+  useEffect(() => {
+    if (
+      regions &&
+      !error &&
+      !info.missing &&
+      !info.excessive &&
+      (isCustom || info.matched > 0)
+    ) {
+      onChoroplethAvailable?.();
+    }
+  }, [regions, error, info.missing, info.excessive, isCustom, info.matched, onChoroplethAvailable]);
   const currentGeo = useCallback(
     (): DashboardGeoConfig => ({
       type,

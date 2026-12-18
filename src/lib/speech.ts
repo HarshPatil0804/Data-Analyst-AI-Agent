@@ -1,4 +1,4 @@
-import { stripMarkdownForSpeech } from "./language";
+import { prepareSpeechText } from "./speechText";
 
 export const SPEECH_CONSENT_STORAGE_KEY = "ai-data-analyst:speech-consent";
 export const TTS_AUTO_PLAY_KEY = "ai-data-analyst:tts-autoplay";
@@ -172,7 +172,14 @@ function normalizeLang(lang: string): string {
   return (lang || "").toLowerCase().replace(/_/g, "-");
 }
 
-/** Returns voices whose language matches the locale's primary language. */
+function voiceMatchRank(voiceLang: string, target: string, primary: string): number {
+  if (voiceLang === target) return 0;
+  if (voiceLang === primary) return 1;
+  if (voiceLang.startsWith(`${primary}-`)) return 2;
+  return -1;
+}
+
+/** Returns voices whose language matches the locale, preferring the exact region. */
 export function filterVoicesForLocale(
   voices: SpeechSynthesisVoice[],
   locale: string
@@ -180,10 +187,15 @@ export function filterVoicesForLocale(
   const target = normalizeLang(locale);
   if (!target) return [];
   const primary = target.split("-")[0];
-  return voices.filter((voice) => {
-    const voiceLang = normalizeLang(voice.lang);
-    return voiceLang === target || voiceLang === primary || voiceLang.startsWith(`${primary}-`);
-  });
+  return voices
+    .map((voice, index) => ({
+      voice,
+      index,
+      rank: voiceMatchRank(normalizeLang(voice.lang), target, primary),
+    }))
+    .filter((entry) => entry.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || Number(b.voice.localService) - Number(a.voice.localService) || a.index - b.index)
+    .map((entry) => entry.voice);
 }
 
 export function voicesForLocale(locale: string): SpeechSynthesisVoice[] {
@@ -239,7 +251,7 @@ export function speak(options: SpeakOptions): boolean {
     options.onError?.("no-voice");
     return false;
   }
-  const text = stripMarkdownForSpeech(options.text);
+  const text = prepareSpeechText(options.text, options.locale);
   if (!text) {
     options.onError?.("speech-error");
     return false;

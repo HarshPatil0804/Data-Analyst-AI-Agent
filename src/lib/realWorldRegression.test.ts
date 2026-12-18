@@ -283,6 +283,12 @@ describe("deterministic local plans and language consistency", () => {
     expect(await buildLocalPlan(csv, "Create a map of the relationship between price and demand.", "en")).toBeNull();
     expect(await buildLocalPlan(csv, "Use Python to find outliers using a z-score method.", "en")).toBeNull();
     expect(await buildLocalPlan(csv, "List unique product names and their total revenue.", "en")).toBeNull();
+    expect(
+      await buildLocalPlan(csv, "प्रदेशानुसार एकूण महसूल मोजा आणि बार चार्ट दाखवा.", "mr")
+    ).toBeNull();
+    expect(
+      await buildLocalPlan(csv, "क्षेत्र के अनुसार कुल राजस्व की गणना करें और बार चार्ट बनाएं।", "hi")
+    ).toBeNull();
     const productDistinct = await buildLocalPlan(csv, "List all unique product names.", "en");
     expect(productDistinct?.engine).toBe("sql");
     if (productDistinct?.engine === "sql") {
