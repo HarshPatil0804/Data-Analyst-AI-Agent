@@ -10,6 +10,7 @@ All files named `synthetic-*` in this folder are original, deterministic synthet
 | `synthetic-clean.csv` | 8 data rows | `afe3ff51953954357f90a38bc66e1bf7beeaed605164dc67aae22c7f8c7a7327` | `sample-data/sample-clean.csv` | Clean-upload demonstration fixture. |
 | `synthetic-malformed.csv` | 5 data rows | `ae1cad6ef88a2833efb331e445b852048120d2c23784014011c775bdef9e34d4` | `sample-data/sample-malformed.csv` | Malformed-upload demonstration fixture (missing value, extra column, non-numeric value, unexpected boolean-like value). |
 | `synthetic-not-a-csv.txt` | Plain text | `1cc6bc60f8de04fff5c7763bb149a895a6a13dad27f8d974b844ebd3d745fad4` | `sample-data/not-a-csv.txt` | Original synthetic non-CSV fixture for unsupported/invalid upload handling. |
+| `synthetic-real-world-sales.csv` | 1,977 data rows | `7be98eee9ef0a638f20bf92f3d141aafc9781058b0888f8240efc59bdc4a413b` | Internal regression fixture `tests/fixtures/real-world-sales.csv` (same bytes) | Deterministic synthetic fixture reproducing real-world sales issues: malformed currency `‚¹`, invalid `TBD`, ambiguous `1,23,45`, accounting negatives, missing values and 21 city capitalization variants. Expected totals live in `tests/fixtures/real-world-sales.expected.json` and are computed independently by `eval/fixtures/generate-real-world-sales.mjs`. |
 
 The owner approved all four replacements on 17 December 2026. The application and demonstration paths now contain the corresponding synthetic files.
 

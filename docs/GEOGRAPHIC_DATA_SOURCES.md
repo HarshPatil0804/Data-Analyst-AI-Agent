@@ -1,6 +1,6 @@
 # Geographic data sources
 
-Reviewed 15 December 2026; legacy public asset removal recorded 17 December 2026. Only the two Natural Earth derivatives below are included. GeoJSON files supplied by a user belong to that user's local session. This review does not give the project a software license or certify a map for use in every jurisdiction.
+Reviewed 15 December 2026; legacy public asset removal recorded 17 December 2026; offline city reference added 18 December 2026. The three Natural Earth derivatives below are included. GeoJSON files supplied by a user belong to that user's local session. This review does not give the project a software license or certify a map for use in every jurisdiction.
 
 ## Removed legacy public files (17 December 2026)
 
@@ -14,10 +14,15 @@ The [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/) 
 |---|---|---:|---|---:|---:|
 | [Admin 0 countries](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/), 1:110 million, catalog 5.1.1 | [ne_110m_admin_0_countries.geojson](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson) | 838,726 | src/lib/geoWorld.json | 261,136 | 97,219 |
 | [Physical land](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/), 1:110 million, catalog 4.0.0, no administrative level | [ne_110m_land.geojson](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_land.geojson) | 138,160 | src/lib/geoLand.json | 127,859 | 48,828 |
+| [Populated places](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-populated-places/), 1:50 million, catalog 5.1.2, compacted lookup subset | [ne_50m_populated_places_simple.geojson](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_populated_places_simple.geojson) | 850,767 | src/lib/geoCityData.json | 138,190 | 38,380 (built lazy chunk) |
 
 The 169-feature choropleth layer retains the original geometry of each included feature. Eight of 177 features were removed using ADM0_A3. India, Pakistan, China, Nepal, Bhutan, Myanmar, Bangladesh and Afghanistan are excluded to avoid shipping an unverified Indian political outline or shared land borders. Blank areas are outside coverage. This is a conservative product decision, not a claim that the guidelines require omitting these eight countries. The [Natural Earth dispute policy](https://www.naturalearthdata.com/about/disputed-boundaries-policy/) explains its default de facto viewpoint. Generalization omits small states and islands. Some entities have no standard ISO codes. The data should not be used for navigation or legal boundary determinations.
 
 Country metadata retains ADMIN, ISO_A2_EH, ISO_A3_EH and selected alternative, formal, abbreviated and translated names. Matching ignores missing ISO placeholders. Physical land has 127 features stripped of upstream properties and given internal rendering identifiers. Its coastlines provide context for supplied coordinates globally, without drawing state or country borders. Neither file contains inferred travel routes or lookup coordinates. Production uses lazy same-origin Vite chunks. The upstream links are for provenance only.
+
+### Offline city reference
+
+`src/lib/geoCityData.json` is a compact derivative of Natural Earth `ne_50m_populated_places_simple` v5.1.2 (public domain, commercial use and redistribution allowed; no attribution required, credited voluntarily in the UI). It keeps 1,251 populated places with name, verified aliases, state/province, country, ISO country code and approximate city-center latitude/longitude. It is not a complete global gazetteer: smaller places, alternate names and some administrative spellings are absent. Coordinates are approximate city centers, not customer, transaction, street or building locations. The file is loaded on demand by `geoCityLookup.ts` in a separate 120.75 kB (38.38 kB gzip) Vite chunk, so it does not add to the initial application bundle. No dataset values are sent to any external geocoder; unresolved or ambiguous names are reported instead of guessed. Matching prefers verified aliases and uses inferred country/state context; ambiguous names without context are left ambiguous. India state boundaries remain blocked as described below.
 
 ### SHA-256
 
@@ -27,6 +32,8 @@ Country metadata retains ADMIN, ISO_A2_EH, ISO_A3_EH and selected alternative, f
 | Land input | `9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9` |
 | geoWorld.json | `0731d9c39da1e2ff221d695b72e99096d10b5b432ae3a8471949306cda1ca3b5` |
 | geoLand.json | `d578645b15ecd9588ba30b2e96a0dc213ef4034f04702d2def19435370d4d85f` |
+| Populated places input | `8e70756b39fae9bcdc1e332bfc510c024c5edd3a13203ffd20092ee37b61d978` |
+| geoCityData.json | `f4cb3c823a3dae23bd773b989061a4879a9d1b136f3384adcba0b87d439b1b3e` |
 
 ## India decision
 
