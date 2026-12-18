@@ -149,5 +149,5 @@ export function validateResponseLanguage(value: unknown): LanguageCode | undefin
 export function languageInstruction(language?: LanguageCode): string {
   if (!language) return "";
   const info = getLanguage(language);
-  return `\n\nRESPONSE LANGUAGE: Write all user-facing prose (explanations, narratives and summaries) in ${info.englishName} (${info.nativeName}). Do not translate or rename SQL or Python code, table names, column names, dataset values, variables or computed results. Keep executable code and identifiers exactly as required.`;
+  return `\n\nRESPONSE LANGUAGE: Write all user-facing prose (explanations, chart titles and descriptions, narratives and summaries) in ${info.englishName} (${info.nativeName}). The question language is not permission to change this response language; keep it consistent across every field and across provider fallback. Do not translate or rename SQL or Python code, table names, column names, dataset values, variables or computed results. Keep executable code and identifiers exactly as required.`;
 }

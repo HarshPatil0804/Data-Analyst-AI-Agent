@@ -21,7 +21,7 @@ export function regionLevel(s: string) {
     return "country";
   if (/^(state|province|subdivision|statecode|subdivisioncode|iso31662|राज्य|estado|état)$/.test(k))
     return "state";
-  if (/^(region|city|district|location|शहर|जिला|जिल्हा|ciudad|ville)$/.test(k)) return "local";
+  if (/^(region|city|town|place|district|location|county|origin|destination|origin_city|destination_city|source_city|dest_city|from_city|to_city|शहर|जिला|जिल्हा|ciudad|ville)$/.test(k)) return "local";
   return undefined;
 }
 export function coordinate(lon: unknown, lat: unknown): [number, number] | null {

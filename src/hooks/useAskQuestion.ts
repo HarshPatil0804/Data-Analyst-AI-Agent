@@ -22,6 +22,7 @@ import { createAnswerCache } from "../lib/answerCache";
 import { localizedTweak, type ChartTypeOverride, type SortOverride } from "../lib/chartTweaks";
 import { useAuth } from "../contexts/AuthContext";
 import { resolveResponseLanguage, type LanguageSetting } from "../lib/language";
+import { buildLocalPlan } from "../lib/localAnalytics";
 
 export type AskStage = OrchestratorStage;
 
@@ -68,6 +69,8 @@ export interface ConversationTurn {
   displayOverride: DisplayOverride | null;
   /** 1-2 sentence caption generated AFTER the real result exists, from the real numbers only. */
   summary: string | null;
+  /** Deterministic local handling vs external provider attribution. */
+  origin?: "provider" | "local";
 }
 
 export interface AskOptions {
@@ -170,6 +173,8 @@ export function useAskQuestion(
             resolveResponseLanguage(responseLanguageSetting, q)
           ),
         buildMetaAnswer: () => buildMetaAnswer(csvData, question),
+        planLocal: (q) =>
+          buildLocalPlan(csvData, q, resolveResponseLanguage(responseLanguageSetting, q)),
       });
 
       let merged: ConversationTurn = startTurn;
@@ -186,7 +191,27 @@ export function useAskQuestion(
             statsSummary: merged.statsSummary,
             attemptsUsed: merged.attemptsUsed,
             actualProvider: merged.provider ?? provider,
+            origin: merged.origin,
           });
+
+          if (merged.origin === "local") {
+            const localSummary = merged.explanation ?? null;
+            if (localSummary) setTurns((prev) => updateTurn(prev, startTurn.id, { summary: localSummary }));
+            if (user) {
+              saveHistoryEntry({
+                userId: user.id,
+                datasetName: file?.name ?? "unknown dataset",
+                question,
+                engine: merged.engine as Engine,
+                code: merged.sql,
+                resultSummary: allowResultSharing
+                  ? merged.narrative ?? merged.explanation ?? ""
+                  : HIDDEN_RESULT_SUMMARY,
+                answerSummary: allowResultSharing ? localSummary : null,
+              });
+            }
+            continue;
+          }
 
           const engineForSummary = merged.engine;
           const resultText =
@@ -281,8 +306,12 @@ export function useAskQuestion(
             statsSummary: cached.statsSummary,
             attemptsUsed: cached.attemptsUsed,
             provider: cached.actualProvider,
+            origin: cached.origin,
           },
         ]);
+        if (cached.origin === "local") {
+          return;
+        }
         const resultText =
           cached.engine === "insights" || cached.engine === "meta"
             ? cached.narrative

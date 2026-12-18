@@ -24,6 +24,7 @@ export interface CachedAnswer {
    * Replaying a cache hit should show the truth, not the original request.
    */
   actualProvider: ProviderId;
+  origin?: "provider" | "local";
 }
 
 export interface AnswerCache {

@@ -1,5 +1,6 @@
 import { coordinate, regionLevel, type GeoFields, type GeoType } from "./geoFields";
 import { normalizeLocation } from "./geoData";
+import { resolveCityName, type CityIndex, type GeoContext } from "./geoCityLookup";
 import { numberOf } from "./chartStats";
 import type { QueryResult } from "./duckdb";
 
@@ -24,7 +25,8 @@ export function analyzeGeo(
   { type, fields: f, aggregation }: GeoConfig,
   index: Map<string, Set<string>>,
   manual: Map<string, string>,
-  world: boolean
+  world: boolean,
+  city?: { index: CityIndex; context?: GeoContext }
 ) {
   const marks: Mark[] = [],
     groups = new Map<string, Mark>();
@@ -38,12 +40,15 @@ export function analyzeGeo(
     duplicate = false;
   const flow = type === "geoFlow",
     regions = type === "choropleth";
+  const nameBasedPoints = !regions && !flow && !(f.lon && f.lat) && Boolean(f.region && city);
   const required = regions
     ? [f.region, f.measure]
     : flow
       ? [f.fromLon, f.fromLat, f.toLon, f.toLat]
       : [f.lon, f.lat];
-  const missing = required.some((k) => !k) || new Set(required).size !== required.length;
+  const missing = nameBasedPoints
+    ? false
+    : required.some((k) => !k) || new Set(required).size !== required.length;
   const excessive = rows.length > (flow ? 2000 : 10000);
   if (!missing && !excessive)
     rows.forEach((r, i) => {
@@ -79,8 +84,27 @@ export function analyzeGeo(
         } else groups.set(name, { name, value, rows: [i] });
         return;
       }
-      const point = flow ? coordinate(r[f.fromLon!], r[f.fromLat!]) : coordinate(r[f.lon!], r[f.lat!]);
+      let point = flow ? coordinate(r[f.fromLon!], r[f.fromLat!]) : coordinate(r[f.lon!], r[f.lat!]);
       const target = flow ? coordinate(r[f.toLon!], r[f.toLat!]) : undefined;
+      let name = raw;
+      if (nameBasedPoints && city) {
+        const resolved = resolveCityName(city.index, raw, city.context);
+        if (resolved.status === "matched" && resolved.match) {
+          point = coordinate(resolved.match.lon, resolved.match.lat);
+          name = resolved.match.n;
+        } else if (resolved.status === "ambiguous") {
+          ambiguous++;
+          issues.set(raw, resolved.candidates.map((c) => `${c.n}, ${c.s}, ${c.c}`));
+          return;
+        } else if (resolved.status === "missing") {
+          invalid++;
+          return;
+        } else {
+          unmatched++;
+          issues.set(raw, []);
+          return;
+        }
+      }
       if (!point || (flow && (!target || String(point) === String(target)))) {
         invalid++;
         return;
@@ -90,7 +114,7 @@ export function analyzeGeo(
         return;
       }
       matched++;
-      const name = raw || point.join(", ") + (target ? " → " + target.join(", ") : "");
+      if (!name) name = point.join(", ") + (target ? " → " + target.join(", ") : "");
       marks.push({
         name,
         point,

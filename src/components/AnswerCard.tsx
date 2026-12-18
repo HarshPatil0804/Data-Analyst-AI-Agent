@@ -76,8 +76,11 @@ export function AnswerCard({
     stage === "computing-stats" ||
     stage === "running-query";
 
-  const providerLabel = PROVIDER_OPTIONS.find((p) => p.id === provider)?.label ?? provider;
-  const usedFallback = stage === "done" && provider !== selectedProvider;
+  const isLocal = turn.origin === "local" || engine === "meta";
+  const providerLabel = isLocal
+    ? t("answer.local", { defaultValue: "Local" })
+    : PROVIDER_OPTIONS.find((p) => p.id === provider)?.label ?? provider;
+  const usedFallback = !isLocal && stage === "done" && provider !== selectedProvider;
 
   // Sort tweaks only apply when the result fits the classic "one label +
   // one numeric value" shape chooseChartType already detects — for wider,
@@ -146,7 +149,16 @@ export function AnswerCard({
                 </span>
               )}
               {engine && (
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
+                <span
+                  className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
+                  title={
+                    isLocal
+                      ? t("answer.localHint", {
+                          defaultValue: "Computed locally without calling an external AI provider",
+                        })
+                      : providerLabel
+                  }
+                >
                   {providerLabel}
                 </span>
               )}

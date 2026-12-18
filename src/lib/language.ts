@@ -78,6 +78,20 @@ function countMatches(q: string, words: string[]): number {
   return count;
 }
 
+function escapeMarker(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Whole-token matching for Latin-script markers ("unique" must not match "que"). */
+function countWordMatches(q: string, words: string[]): number {
+  let count = 0;
+  for (const w of words) {
+    const pattern = new RegExp(`(^|[^a-zà-ÿ])${escapeMarker(w)}(?=$|[^a-zà-ÿ])`);
+    if (pattern.test(q)) count += 1;
+  }
+  return count;
+}
+
 /**
  * Lightweight deterministic language detection for the question text.
  * It handles native scripts and common romanized Hinglish/Marathi-English,
@@ -101,9 +115,9 @@ export function detectLanguage(text: string): LanguageCode {
   if (/[\u0A00-\u0A7F]/.test(raw)) return "pa";
 
   const q = raw.toLowerCase();
-  const latin = q.replace(/[^a-zà-ÿ\s]/g, " ");
-  const marathiEnglish = countMatches(latin, MARATHI_ENGLISH_MARKERS);
-  const hinglish = countMatches(latin, HINGLISH_MARKERS);
+  const latin = q.replace(/[^a-zà-ÿ\s]/g, " " ).replace(/\s+/g, " ");
+  const marathiEnglish = countWordMatches(latin, MARATHI_ENGLISH_MARKERS);
+  const hinglish = countWordMatches(latin, HINGLISH_MARKERS);
   if (marathiEnglish >= 2 && marathiEnglish >= hinglish) return "mr";
   if (hinglish >= 2) return "hi";
 
@@ -112,8 +126,8 @@ export function detectLanguage(text: string): LanguageCode {
   if (/[œçèêëîïôùûüÿ]/.test(q)) return "fr";
   if (/[áíóú]/.test(q)) return "es";
 
-  const spanish = countMatches(latin, SPANISH_MARKERS);
-  const french = countMatches(latin, FRENCH_MARKERS);
+  const spanish = countWordMatches(latin, SPANISH_MARKERS);
+  const french = countWordMatches(latin, FRENCH_MARKERS);
   if (spanish >= 2 && spanish > french) return "es";
   if (french >= 2 && french > spanish) return "fr";
 

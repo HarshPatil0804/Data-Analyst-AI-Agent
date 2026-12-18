@@ -6,6 +6,7 @@ import { detectGeo, regionLevel, type GeoRole, type GeoFields, type GeoType } fr
 import { parseBoundaries, locationIndex, maxBytes, type Boundaries } from "../lib/geoData";
 import { analyzeGeo, type GeoConfig, type GeoSelection } from "../lib/geoAnalysis";
 import { acquireMap, init, geoOptions } from "../lib/geoRenderer";
+import { inferCountryContext, loadCityIndex, type CityIndex } from "../lib/geoCityLookup";
 import { downloadChartDataUrl } from "../lib/downloadChartPng";
 import { downloadResultAsCsv } from "../lib/downloadCsv";
 import type { DashboardGeoConfig } from "../lib/dashboardTypes";
@@ -42,11 +43,11 @@ export default function GeoView({
   const [fields, setFields] = useState<GeoFields>(() => {
     if (presetGeo?.type === type) return { ...presetGeo.fields };
     const f = detectGeo(result);
-    if (!regions) delete f.measure;
     if (regions && hint?.xAxis) f.region = hint.xAxis;
     if (regions && hint?.yAxis) f.measure = hint.yAxis;
     return f;
   });
+  const [cityIndex, setCityIndex] = useState<CityIndex>();
   const [aggregation, setAggregation] = useState<GeoConfig["aggregation"]>(
     presetGeo?.aggregation ?? "unique"
   );
@@ -98,9 +99,31 @@ export default function GeoView({
         : new Map<string, Set<string>>(),
     [regions, map, upload, presetMap, india]
   );
+  useEffect(() => {
+    if (regions || flow) return;
+    let alive = true;
+    loadCityIndex()
+      .then((loaded) => {
+        if (alive) setCityIndex(loaded);
+      })
+      .catch(() => {
+        // Offline lookup is optional; explicit coordinates still work.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [regions, flow]);
+  const cityLookup = useMemo(() => {
+    if (!cityIndex || !fields.region || (fields.lon && fields.lat)) return undefined;
+    const values = result.rows.map((row) => row[fields.region!]);
+    return {
+      index: cityIndex,
+      context: { country: inferCountryContext(cityIndex, values) },
+    };
+  }, [cityIndex, fields.region, fields.lon, fields.lat, result.rows]);
   const info = useMemo(
-    () => analyzeGeo(result, config, index, manual, !upload),
-    [result, config, index, manual, upload]
+    () => analyzeGeo(result, config, index, manual, !upload, cityLookup),
+    [result, config, index, manual, upload, cityLookup]
   );
   const { marks } = info;
   const currentGeo = useCallback(
