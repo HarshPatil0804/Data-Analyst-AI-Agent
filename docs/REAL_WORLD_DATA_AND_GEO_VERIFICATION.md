@@ -217,7 +217,7 @@ Gzip values in the table are measured by compressing each built file with Node z
 - `cfff866` — `docs: record real-world data, geography and verification results`
 - `8ef1fae` — `fix: tighten local intent matching and isolate rate-limit test`
 - Documentation update commit containing the bundle comparison and 512-test count: `86098a9` (`docs: record bundle baseline comparison and final test count`).
-- Follow-up commit containing the Marathi voice work, Preview fixes, tests, browser regression and this report section: recorded and amended locally after verification (the implementation commit SHA is also reported in the final handoff message).
+- `b06bb891d2c9683d7db9358a0b699aeeaaba2a84` — `fix: normalize multilingual grouped results and harden Marathi voice/chart previews` (local implementation/tests/browser commit; this report update is committed separately on the branch; no push performed).
 - Previous remote HEAD before the approved feature-branch push: `9d3af6f1db31d7fd1d0eba1f9271d28b20005003` (no merge, no force-push).
 
 ## 22. Release readiness verdict
