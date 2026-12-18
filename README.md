@@ -5,7 +5,7 @@
 ![tests](https://img.shields.io/badge/tests-208%20passing-brightgreen)
 ![zero server cost](https://img.shields.io/badge/server%20cost-%240-blue)
 
-> 🚀 **Live Demo**: [https://data-analyst-ai-agent-nu.vercel.app](https://data-analyst-ai-agent-nu.vercel.app)
+> 🚀 **Live Demo**: [https://data-analyst-ai-agent-qhkz8lggz-data-analyst9.vercel.app/app](https://data-analyst-ai-agent-qhkz8lggz-data-analyst9.vercel.app/app)
 
 Upload a CSV, Excel (.xlsx), or JSON file, ask questions about it in plain English, and get a real, verified, executed answer back — not a guess.
 
