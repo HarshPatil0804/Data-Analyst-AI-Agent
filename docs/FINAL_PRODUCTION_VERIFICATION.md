@@ -181,4 +181,23 @@ Observed post-push status:
 1. Vercel Preview login/bypass access or a Vercel token is needed to repeat the section 4 browser checks against the deployed Preview URL.
 2. Confirmed free-tier credentials for Mistral, Cerebras and Cohere (and verified free/billing status for Groq and Gemini accounts) are needed before any live inference verification; current docs indicate Mistral Free mode has no API access and Cerebras offers only a card-gated, expiring trial credit.
 3. Isolated Supabase project credentials and isolated Upstash Redis credentials are needed to execute live user-isolation and distributed rate-limit tests safely outside production.
-4. No merge into `main` was performed; final approval is still required.
+4. No merge into `main` was performed at the time of the pre-merge report above; this is superseded by the post-merge addendum below.
+
+## 10. Post-merge production release addendum (19 December 2026)
+
+This section records the completed release after explicit authorization to merge and verify production after merge. Earlier sections preserve the pre-merge verification record.
+
+- PR #6 was marked ready and merged into `main` at `2026-12-19T04:29:47Z`. Final `main` merge commit: `a9cbcb90e09af76a3b8d92cac385a4330fbebb78`.
+- Post-merge `main` CI run `50443561198` completed with conclusion `success` (`verify` job passed).
+- Vercel production deployment status: `success`. The permanent domain https://data-analyst-ai-agent-nu.vercel.app served the new build (`Last-Modified` 19 December 2026 04:31 UTC).
+- Production synthetic-data browser verification passed on the permanent domain with the 1,977-row synthetic fixture:
+  - English deterministic local SQL revenue-by-city analysis and bar chart (7 rows).
+  - Marathi localized analysis with 7 rows and the same city totals.
+  - Pinned local SQL card stayed `Ready` with 7 rows; geographic `Delhi` filter recalculated to 1 row with `3,629,174.8` and reset restored 7 rows; bar cross-filter recalculated to 1 row and reset restored 7 rows.
+  - PNG export passed (12,074 bytes); responsive widths 820 px and 390 px had no horizontal overflow.
+  - 0 API calls, 0 external hosts, 0 console or page errors in that production run.
+- Production API checks returned 405 for invalid GET/OPTIONS and 400 for invalid POST on `/api/generate-query` and `/api/generate-insights` without provider calls. Response headers included CSP, `X-Frame-Options: DENY`, and `Permissions-Policy` with `microphone=(self)`.
+- GitHub Dependabot alerts after default-branch refresh: **0 open alerts** (observed 19 December 2026).
+- Deployed Preview verification remained blocked by Vercel SSO and was waived by explicit user authorization to verify production after merge.
+- Documentation updated with production screenshots captured from the live domain using synthetic data only, and GitHub release `v2.0.0` published.
+- Remaining limitations in sections 5 and 6 still apply: live provider inference was not fully verified, live Supabase/Upstash resources were not verified, and India choropleth boundaries remain restricted.

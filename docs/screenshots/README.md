@@ -1,10 +1,19 @@
-Drop 2 screenshot files here with these exact names (referenced by the root README.md):
+# Production Screenshots
 
-- 01-homepage.png
-- 02-sql-answer-chart.png
+These screenshots were captured from the production deployment at https://data-analyst-ai-agent-nu.vercel.app on 19 December 2026 (viewports 1440 × 1100). They show only the synthetic 1,977-row fixture `tests/fixtures/real-world-sales.csv`.
 
-These screenshots are still owner-supplied placeholders; this file can be deleted once the real screenshots are in place.
+Capture safeguards:
 
----
+- Provider API routes (`/api/*`) were blocked during capture. No live provider inference was used.
+- All four images are direct browser screenshots of the production application. No image was edited, mocked, or fabricated.
+- The capture run recorded 0 API calls, 0 console or page errors, and only `cdn.jsdelivr.net` as an external runtime asset host.
+- The dashboard screenshot shows a real session dashboard created by pinning a deterministic local SQL revenue-by-region chart, a geographic bubble map, and a normalized city table card from the synthetic dataset.
 
-**OG image status (17 December 2026):** `public/og-image.png` now exists as a new original project-branded 1200×630 image rendered from `docs/proposed-assets/og-image.svg` (self-authored geometric SVG, no third-party artwork or bundled fonts). It was added so the current `/og-image.png` metadata reference resolves in the production build; owner approval or replacement is still pending. Current `index.html` uses relative `/og-image.png`; the proposed absolute-URL + dimensions/alt metadata fix (with final production domain) is in `docs/proposed-changes/index-html.proposed` and `docs/proposed-changes/index-html-metadata.diff`.
+| File | Content |
+|---|---|
+| `analytics-workspace.png` | English analytics workspace with a deterministic local SQL answer, revenue-by-region bar chart, excluded-value data-quality note, `LOCAL` badge, and result table. |
+| `interactive-dashboard.png` | Session dashboard with pinned local SQL revenue bar chart and offline-resolved city bubble map, plus filter controls and export/print actions. |
+| `geographic-visualization.png` | Geographic bubble map for synthetic Indian city revenue using offline Natural Earth city coordinates, with matched/unmatched/ambiguous coordinate reporting. |
+| `marathi-analysis.png` | Marathi localized workspace and analytical response for the same synthetic revenue question, with chart, localized analysis, and original column names preserved. |
+
+Related documents: [README](../../README.md), [Final production verification](../FINAL_PRODUCTION_VERIFICATION.md), [Geographic data sources](../GEOGRAPHIC_DATA_SOURCES.md), [Licensing inventory](../LICENSING_INVENTORY.md).

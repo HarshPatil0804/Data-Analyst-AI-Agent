@@ -1,5 +1,7 @@
 # Third-Party Dependency License Inventory
 
+> **Current status note (19 December 2026):** The project is proprietary and UNLICENSED; it is not open-source software. Both `package.json` and `package-lock.json` carry `"license": "UNLICENSED"` and `package.json` has `"private": true`. No root `LICENSE` file is added. The owner approved the synthetic samples and original project artwork as recorded below. Third-party dependency licenses and notices remain applicable and must be preserved. Historical review text below is retained for audit provenance and does not override this current metadata status.
+
 ## Owner decision · 17 December 2026
 
 UNLICENSED metadata approved and applied in both package files. The owner approved all four synthetic samples, original favicon, banner and social image. The unused sprite was removed. Upstream notices remain applicable. Earlier reviews below describe the pre-approval state.
