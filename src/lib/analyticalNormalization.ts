@@ -266,21 +266,49 @@ export function normalizeGroupedSql(sql: string, csv: ParsedCsv): NormalizedSqlR
   };
 }
 
-function aggregateOperator(sql: string | undefined, alias: string): "sum" | "avg" | "min" | "max" | "count" | null {
-  if (!sql) return null;
-  const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(
-    `\\b(SUM|COUNT|AVG|MIN|MAX)\\s*\\((?:[^()]|\\([^()]*\\))*\\)\\s+AS\\s+("?)${escaped}\\2`,
-    "i"
-  );
-  const match = pattern.exec(sql);
-  return match ? (match[1].toLowerCase() as "sum" | "avg" | "min" | "max" | "count") : null;
+function selectExpressionForAlias(sql: string, alias: string): string | null {
+  const tokens = topLevelTokens(sql);
+  if (tokens[0]?.word !== "SELECT") return null;
+  const from = tokens.find((t, index) => index > 0 && t.word === "FROM");
+  if (!from) return null;
+  const items = splitTopLevel(sql.slice(tokens[0].end, from.start));
+  for (const item of items) {
+    const match = /^(.*?)\s+AS\s+("(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*)\s*$/is.exec(
+      item.trim()
+    );
+    if (match && unquoteIdent(match[2]).toLowerCase() === alias.toLowerCase()) {
+      return match[1].trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * Classifies a selected SQL measure. Only a plain SUM/COUNT aggregate is additive.
+ * COUNT/SUM with DISTINCT, ratios, percentages and mixed arithmetic are not additive.
+ */
+function classifySqlMeasure(sql: string, alias: string): "additive" | "non-additive" | null {
+  const expression = selectExpressionForAlias(sql, alias);
+  if (!expression) return null;
+  if (/\bDISTINCT\b/i.test(expression)) return "non-additive";
+  if (/^(SUM|COUNT)\s*\(\s*(?:\*|[^()]*)\s*\)$/i.test(expression)) return "additive";
+  return "non-additive";
 }
 
 function pythonMeasureOperator(code: string | undefined): "additive" | "non-additive" | "unknown" {
   if (!code) return "unknown";
+  if (/\.(?:mean|median|min|max|std|var|quantile|nunique|unique|count\s*\(\s*[^)]*\)\s*\.\s*nunique)\s*\(/i.test(code)) {
+    return "non-additive";
+  }
+  const aggMatch = /\.agg\s*\(([^()]*)\)/i.exec(code);
+  if (aggMatch) {
+    const body = aggMatch[1];
+    if (/["'](?:sum|count|size)["']/i.test(body) && !/["'](?:mean|median|min|max|std|var|nunique)["']/i.test(body)) {
+      return "additive";
+    }
+    return "non-additive";
+  }
   if (/\.(?:sum|count|size)\s*\(/i.test(code)) return "additive";
-  if (/\.(?:mean|median|min|max|std|var|quantile|nunique)\s*\(/i.test(code)) return "non-additive";
   return "unknown";
 }
 
@@ -289,15 +317,18 @@ function measureOperator(
   column: string,
   engine?: "sql" | "python"
 ): "additive" | "non-additive" | "unknown" {
-  const op = aggregateOperator(sql, column);
-  if (op === "sum" || op === "count") return "additive";
-  if (op === "avg" || op === "min" || op === "max") return "non-additive";
+  if (sql) {
+    const sqlOp = classifySqlMeasure(sql, column);
+    if (sqlOp !== null) return sqlOp;
+  }
   if (engine === "python") {
     const pythonOp = pythonMeasureOperator(sql);
     if (pythonOp !== "unknown") return pythonOp;
   }
+  // When code exists but the measure cannot be parsed, do not guess from the alias.
+  if (sql) return "unknown";
   if (/^(total|sum|count|n)\b|(?:^|_)(?:total|sum|count)(?:$|_)/i.test(column)) return "additive";
-  if (/(avg|mean|average|rate|ratio|percent|pct|margin|median|min|max|std|variance|iqr|quantile)/i.test(column)) {
+  if (/(avg|mean|average|rate|ratio|percent|pct|percentage|share|proportion|margin|median|min|max|std|variance|iqr|quantile|distinct|unique|nunique|per)/i.test(column)) {
     return "non-additive";
   }
   return "unknown";

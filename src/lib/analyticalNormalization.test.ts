@@ -130,4 +130,54 @@ describe("shared geographic analytical normalization", () => {
     expect(normalized.changed).toBe(false);
     expect(normalized.result).toBe(result);
   });
+
+  it("refuses to merge distinct counts, ratios and percentages", () => {
+    const cases = [
+      {
+        column: "total_customers",
+        code: "SELECT region, COUNT(DISTINCT customer) AS total_customers FROM data GROUP BY region",
+      },
+      {
+        column: "revenue_per_order",
+        code: "SELECT region, SUM(revenue) / COUNT(orders) AS revenue_per_order FROM data GROUP BY region",
+      },
+      {
+        column: "revenue_share",
+        code: "SELECT region, SUM(revenue) * 100.0 / (SELECT SUM(revenue) FROM data) AS revenue_share FROM data GROUP BY region",
+      },
+      {
+        column: "total_margin",
+        code: "SELECT region, AVG(margin) AS total_margin FROM data GROUP BY region",
+      },
+    ];
+    for (const item of cases) {
+      const result = {
+        columns: ["region", item.column],
+        rows: [
+          { region: "Pune", [item.column]: 10 },
+          { region: "PUNE", [item.column]: 20 },
+        ],
+      };
+      const normalized = normalizeGroupedResult(result, csv, { engine: "sql", code: item.code });
+      expect(normalized.changed).toBe(false);
+      expect(normalized.result).toBe(result);
+    }
+  });
+
+  it("does not merge Python averages or distinct counts", () => {
+    for (const code of [
+      "result = df.groupby('region')['revenue'].agg('mean')",
+      "result = df.groupby('region')['revenue'].agg({'revenue': 'mean'})",
+      "result = df.groupby('region')['customer'].nunique()",
+    ]) {
+      const result = {
+        columns: ["region", "revenue"],
+        rows: [
+          { region: "Pune", revenue: 10 },
+          { region: "PUNE", revenue: 20 },
+        ],
+      };
+      expect(normalizeGroupedResult(result, csv, { engine: "python", code }).changed).toBe(false);
+    }
+  });
 });

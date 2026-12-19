@@ -17,7 +17,7 @@ The confirmed real-world failures were reproduced with a deterministic 1,977-row
 - Latin-script language detection no longer triggers on substrings such as `que` inside `unique` or `region`; explicit response language wins and is preserved across provider fallback.
 - Dashboard aggregation uses normalized numeric parsing and case-insensitive geographic grouping/filtering.
 
-All automated checks passed on the final tree: 537/537 unit/API tests (57 files), zero TypeScript errors (standard and Vercel-compatible), zero lint errors (11 pre-existing warnings), 3/3 security tests, 31/31 static audit checks, 0 npm vulnerabilities, production build and distribution check passed. Browser QA passed for existing chart, geographic, engine/Pyodide, dashboard, final-dashboard and final-release suites, the 13-question local real-world acceptance run (0 `/api/generate-query` calls) and a new 5-turn provider regression covering Hindi, Marathi, English, raw DISTINCT and choropleth fallback. Follow-up root causes, Marathi voice verification and the TTS fallback evaluation are recorded in section 23. Live provider quality, deployed Vercel preview inspection and India choropleth geometry remain unverified; verdict is **CONDITIONAL PASS**.
+All automated checks passed on the final tree: 539/539 unit/API tests (57 files), zero TypeScript errors (standard and Vercel-compatible), zero lint errors (11 pre-existing warnings), 3/3 security tests, 31/31 static audit checks, 0 npm vulnerabilities, production build and distribution check passed. Browser QA passed for existing chart, geographic, engine/Pyodide, dashboard, final-dashboard and final-release suites, the 13-question local real-world acceptance run (0 `/api/generate-query` calls) and a new 5-turn provider regression covering Hindi, Marathi, English, raw DISTINCT and choropleth fallback. Follow-up root causes, Marathi voice verification and the TTS fallback evaluation are recorded in section 23. Live provider quality, deployed Vercel preview inspection and India choropleth geometry remain unverified; verdict is **CONDITIONAL PASS**.
 
 ## 2. Confirmed root causes
 
@@ -142,7 +142,7 @@ All bundled sources are Natural Earth v5.1.2 derivatives (public domain, commerc
 | Suite | Before | After |
 |---|---:|---:|
 | Application/API Vitest tests | 473 passed | 512 passed (54 files) |
-| Follow-up Vitest tests (voice + Preview regressions) | 512 passed (54 files) | 537 passed (57 files) |
+| Follow-up Vitest tests (voice + Preview regressions) | 512 passed (54 files) | 539 passed (57 files) |
 | New regression tests | 0 | 39 (numeric 7, semantic 3, real-world regression 14, SQL recovery 3, orchestrator local/recovery 4, provider/language fallback 4, dashboard real-world 3, performance 1) |
 | Security verification tests | 3 passed | 3 passed |
 | Static security audit | 31/31 | 31/31 |
@@ -233,6 +233,7 @@ All locally executable analytical, regression, type, lint, build, distribution, 
 | Finding | Root cause | Fix |
 |---|---|---|
 | Provider SQL grouped geographic results differed from local results | Local SQL normalized geographic keys, but provider SQL grouped raw case/whitespace variants; provider Python `groupby` results were not normalized. | Shared `analyticalNormalization.ts`: deterministic rewriting of simple provider SQL `GROUP BY` geographic dimensions to the same trimmed/case-normalized expression; additive grouped-result merge safety net for SQL and Python `groupby`; raw `SELECT DISTINCT`/list outputs and non-additive measures are never merged or rewritten. Provider prompt updated with grouping and axis-role rules. |
+| Safety net could merge non-additive measures | The merge check classified any SQL `COUNT`/`SUM` alias as additive, including `COUNT(DISTINCT ...)`, ratios and percentages. | SQL expressions are now classified explicitly: only plain `SUM`/`COUNT` is additive. `DISTINCT`, `AVG`/`MIN`/`MAX`, mixed arithmetic, ratios, percentages and unparsed code are not merged. Added regression tests. |
 | Bar chart binding failed for provider output | Strict chart validation rejected valid provider configs when axis hints had different casing/spacing or reversed category/measure roles. | Kept strict `validateChartConfig`; added separate `resolveChartConfig` for rendering, resolving real columns/roles and swapping categorical/measure bindings when needed. `ChartViewer` binds label to x and numeric measure to y for standard categorical charts. |
 | Empty choropleth panel for India locations | Built-in Natural Earth world layer excludes India; provider map path showed an empty map instead of a usable fallback. | `GeoView` reports zero matched built-in geometry; `ChartViewer` switches to a bar chart of the same totals with a banner and button to reopen the map/import panel for verified GeoJSON. New `geo.*` keys exist in all 12 locales. |
 | Marathi revenue question swallowed as a display tweak | The localized tweak guard recognized Hindi “कुल” but not Marathi “महसूल/एकूण” or Hindi “राजस्व”, so a full Marathi bar-chart question could become a display-only tweak. | Expanded the analytical-term guard in `chartTweaks.ts`; added unit and browser regressions. |
@@ -279,7 +280,7 @@ No safe browser/Vercel Marathi TTS fallback was confirmed that improves on nativ
 
 ### 23.6 Final measured checks
 
-- `npm test`: **537/537** tests passed in **57 files** (+25 tests and +3 files from the earlier 512/54 tree).
+- `npm test`: **539/539** tests passed in **57 files** (+27 tests and +3 files from the earlier 512/54 tree).
 - `npm run typecheck`: exit 0; `npm run typecheck:vercel`: exit 0.
 - `npm run lint`: exit 0, **0 errors, 11 warnings** (the same existing warning categories; no new lint error).
 - `npm run build`: exit 0. Current entry `dist/assets/index-BilBIi0X.js` is **574,932 B raw / 183,185 B gzip** (Node zlib); `dist/assets` contains **37 files, 3,002,199 B raw / 953,918 B gzip**. Geospatial data remains in lazy chunks (`geoCityData`, `geoLand`, `geoWorld`); Pyodide Node-builtin externalization warnings remain pre-existing.
