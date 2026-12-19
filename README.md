@@ -4,7 +4,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Deploy%20on%20Vercel-blue?style=flat&logo=vercel)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FHarshPatil0804%2FData-Analyst-AI-Agent)
 ![zero server cost](https://img.shields.io/badge/server%20cost-%240-blue)
 
-> 🚀 **Live Demo**: [https://data-analyst-ai-agent-qhkz8lggz-data-analyst9.vercel.app/app](https://data-analyst-ai-agent-qhkz8lggz-data-analyst9.vercel.app/app)
+> 🚀 **Live Demo**: [https://data-analyst-ai-agent-nqe0f0sg1-data-analyst9.vercel.app/](https://data-analyst-ai-agent-nqe0f0sg1-data-analyst9.vercel.app/)
 
 Upload a CSV, Excel (.xlsx), or JSON file, ask questions about it in plain English, and get a real, verified, executed answer back — not a guess.
 
