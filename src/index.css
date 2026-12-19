@@ -107,8 +107,11 @@ body {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible,
-[role="button"]:focus-visible {
+[role="button"]:focus-visible,
+[role="region"]:focus-visible,
+[tabindex="0"]:focus-visible {
   outline: none;
   box-shadow:
     0 0 0 3px var(--color-surface),
@@ -199,6 +202,71 @@ textarea:focus-visible,
 .splash-fade-out {
   opacity: 0;
   transition: opacity 0.4s ease;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  :root,
+  [data-theme="dark"] {
+    --color-accent: #4b4fb5;
+    --color-accent-soft: #eceafc;
+    --color-surface: #ffffff;
+    --color-surface-muted: #f1f0f7;
+    --color-border: #c9c5dc;
+    --color-text: #1f1c33;
+    --color-text-muted: #4f4b68;
+    --clay-shadow-dark: transparent;
+    --clay-shadow-light: transparent;
+  }
+  html, body, #root {
+    height: auto !important;
+    background: #ffffff !important;
+    color: #1f1c33 !important;
+  }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .clay, .clay-inset {
+    box-shadow: none !important;
+    border: 1px solid var(--color-border);
+  }
+  .clay {
+    border-radius: 14px;
+  }
+  [data-dashboard-export-root] {
+    display: block !important;
+  }
+  [data-dashboard-export-root] > [data-dashboard-card] {
+    width: 100% !important;
+    margin: 0 0 12px !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  [data-dashboard-card] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  [data-dashboard-export-root] button,
+  [data-dashboard-export-root] select,
+  [data-dashboard-export-root] input,
+  [data-dashboard-export-root] details,
+  [data-dashboard-export-root] nav,
+  [data-dashboard-export-root] label:has(> select),
+  [data-dashboard-export-root] label:has(> input) {
+    display: none !important;
+  }
+  [data-dashboard-export-root] [data-geo-canvas] {
+    height: 340px !important;
+    min-height: 0 !important;
+  }
+  table {
+    font-size: 10px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

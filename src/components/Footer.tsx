@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 const GITHUB_URL = "https://github.com/HarshPatil0804/Data-Analyst-AI-Agent";
 
 interface FooterProps {
@@ -5,10 +7,11 @@ interface FooterProps {
 }
 
 export function Footer({ onBackToTop }: FooterProps) {
+  const { t } = useTranslation();
   return (
     <footer className="w-full max-w-4xl flex flex-col items-center gap-4 py-10 text-center">
       <p className="text-sm text-[var(--color-text-muted)]">
-        Built by{" "}
+        {t("footer.builtBy")}{" "}
         <a
           href="https://github.com/HarshPatil0804"
           target="_blank"
@@ -17,7 +20,7 @@ export function Footer({ onBackToTop }: FooterProps) {
         >
           Harsh Patil
         </a>{" "}
-        — zero-cost, client-side, self-correcting.
+        — {t("landing.badge")}.
       </p>
       <div className="flex items-center gap-4">
         <a
@@ -33,11 +36,11 @@ export function Footer({ onBackToTop }: FooterProps) {
           onClick={onBackToTop}
           className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors"
         >
-          Back to top ↑
+          {t("footer.backToTop")}
         </button>
       </div>
-      <p className="text-xs text-[var(--color-text-muted)]">
-        © {new Date().getFullYear()} · No data leaves your browser except the LLM call.
+      <p className="text-xs text-[var(--color-text-muted)] max-w-2xl">
+        © {new Date().getFullYear()} · {t("footer.privacy")}
       </p>
     </footer>
   );

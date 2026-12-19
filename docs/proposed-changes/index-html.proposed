@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>AI Data Analyst Agent — ask your CSV questions, get real verified answers</title>
+    <meta
+      name="description"
+      content="Upload a CSV and ask questions in plain English. Every answer is generated as real SQL or Python, validated, and actually executed — never a guess. Runs entirely client-side (DuckDB-WASM + Pyodide), zero server cost, free-tier LLM with automatic 5-provider failover."
+    />
+
+    <!-- Open Graph (LinkedIn, Slack, Discord, Facebook previews) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="AI Data Analyst Agent" />
+    <meta
+      property="og:description"
+      content="Upload a CSV, ask questions in plain English, get a real executed-and-verified answer — never a guess."
+    />
+    <link rel="canonical" href="https://ai-data-analyst-agent-one.vercel.app/" />
+    <meta property="og:url" content="https://ai-data-analyst-agent-one.vercel.app/" />
+    <meta property="og:image" content="https://ai-data-analyst-agent-one.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="AI Data Analyst Agent — Ask your data. Get a verified answer." />
+
+    <!-- Twitter card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="AI Data Analyst Agent" />
+    <meta
+      name="twitter:description"
+      content="Upload a CSV, ask questions in plain English, get a real executed-and-verified answer — never a guess."
+    />
+    <meta name="twitter:image" content="https://ai-data-analyst-agent-one.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="AI Data Analyst Agent — Ask your data. Get a verified answer." />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

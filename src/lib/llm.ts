@@ -1,4 +1,6 @@
-import { isProviderId, DEFAULT_PROVIDER, type ProviderId } from "./providers";
+import { isProviderId, DEFAULT_PROVIDER, type ProviderId } from "./providers.js";
+import { validateChartConfig } from "./chartConfig.js";
+import type { LanguageCode } from "./languageTypes.js";
 
 export class LlmError extends Error {}
 
@@ -18,7 +20,7 @@ export interface HistoryTurn {
 }
 
 export interface ChartConfig {
-  type: "bar" | "line" | "pie" | "scatter" | "kpi" | "none";
+  type: typeof import("./chartConfig.js").ALLOWED_CHART_TYPES[number];
   title: string;
   xAxis?: string;
   yAxis?: string;
@@ -37,7 +39,7 @@ interface GenerateQueryResponse {
   engine?: string;
   code?: string;
   explanation?: string;
-  chart?: ChartConfig | null;
+  chart?: unknown;
   error?: string;
   provider?: string;
 }
@@ -47,7 +49,8 @@ export async function generateQuery(
   schemaDescription: string,
   previousAttempt?: PreviousAttempt | null,
   history?: HistoryTurn[],
-  provider?: string
+  provider?: string,
+  responseLanguage: LanguageCode = "en"
 ): Promise<GeneratedQuery> {
   let res: Response;
   try {
@@ -60,6 +63,7 @@ export async function generateQuery(
         previousAttempt: previousAttempt ?? null,
         history: history ?? [],
         provider,
+        responseLanguage,
       }),
     });
   } catch {
@@ -99,7 +103,9 @@ export async function generateQuery(
     engine: data.engine,
     code: data.code ?? "",
     explanation: data.explanation,
-    chart: data.chart ?? null,
+    // Treat model-generated chart config as untrusted: unsupported types and
+    // invalid shapes are rejected before they reach the renderer.
+    chart: validateChartConfig(data.chart),
     provider: isProviderId(data.provider) ? data.provider : DEFAULT_PROVIDER,
   };
 }
@@ -118,14 +124,15 @@ export interface GeneratedInsight {
 export async function generateInsight(
   question: string,
   statsSummary: string,
-  provider?: string
+  provider?: string,
+  responseLanguage: LanguageCode = "en"
 ): Promise<GeneratedInsight> {
   let res: Response;
   try {
     res = await fetch("/api/generate-insights", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, statsSummary, provider }),
+      body: JSON.stringify({ question, statsSummary, provider, responseLanguage }),
     });
   } catch {
     throw new LlmError(
@@ -173,13 +180,14 @@ interface GenerateAnswerSummaryResponse {
 export async function generateAnswerSummary(
   question: string,
   resultSummary: string,
-  provider?: string
+  provider?: string,
+  responseLanguage: LanguageCode = "en"
 ): Promise<string | null> {
   try {
     const res = await fetch("/api/generate-answer-summary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, resultSummary, provider }),
+      body: JSON.stringify({ question, resultSummary, provider, responseLanguage }),
     });
 
     const contentType = res.headers.get("content-type") ?? "";

@@ -5,8 +5,16 @@ import { validatePythonCode } from "./pythonValidator";
 import type { Engine, HistoryTurn, PreviousAttempt } from "./llm";
 import type { QueryResult } from "./duckdb";
 import type { ProviderId } from "./providers";
+import type { LocalPlan } from "./localAnalytics";
+import { describeActionableSqlError, repairSqlConversion } from "./sqlRecovery";
+import {
+  isGroupedQuery,
+  normalizeGroupedResult,
+  normalizeGroupedSql,
+} from "./analyticalNormalization";
 
 import type { ChartConfig } from "./llm";
+import type { SafeAggregateProvenance } from "./dashboardTypes";
 
 export type OrchestratorStage =
   | "generating-sql"
@@ -30,6 +38,10 @@ export interface OrchestratorUpdate {
   statsSummary?: string;
   error?: string;
   attemptsUsed?: number;
+  /** Whether this turn used an external provider or deterministic local logic. */
+  origin?: "provider" | "local";
+  /** Safe additive provenance for deterministic local SQL group results. */
+  aggregate?: SafeAggregateProvenance;
 }
 
 export interface OrchestratorDeps {
@@ -49,6 +61,8 @@ export interface OrchestratorDeps {
   narrate: (question: string, statsSummary: string) => Promise<{ narrative: string; provider: ProviderId }>;
   /** Purely local/synchronous — no network call, no model, just templated real schema facts. */
   buildMetaAnswer: () => string;
+  /** Optional deterministic planner (geography info, normalized distinct, safe grouping SQL). */
+  planLocal?: (question: string) => Promise<LocalPlan | null>;
 }
 
 // 1 initial attempt + 2 self-correction retries, per the build blueprint.
@@ -73,6 +87,114 @@ export async function* runQueryWithRetries(
 ): AsyncGenerator<OrchestratorUpdate> {
   const schemaDescription = buildSchemaDescription(csvData);
   let previousAttempt: PreviousAttempt | null = null;
+
+  if (deps.planLocal) {
+    let local: LocalPlan | null = null;
+    try {
+      local = await deps.planLocal(question);
+    } catch {
+      local = null;
+    }
+    if (local) {
+      if (local.engine === "meta") {
+        yield {
+          stage: "done",
+          engine: "meta",
+          narrative: local.narrative,
+          explanation: local.explanation,
+          origin: "local",
+          attemptsUsed: 0,
+        };
+        return;
+      }
+      if (local.engine === "python") {
+        yield {
+          stage: "validating",
+          sql: local.code,
+          engine: "python",
+          explanation: local.explanation,
+          chart: local.chart ?? null,
+          origin: "local",
+        };
+        const validation = validatePythonCode(local.code);
+        if (!validation.valid) {
+          yield {
+            stage: "error",
+            error: `Local Python was rejected: ${validation.reason ?? "invalid Python"}`,
+            origin: "local",
+            attemptsUsed: 0,
+          };
+          return;
+        }
+        try {
+          if (!deps.isDataFrameLoaded()) {
+            yield { stage: "loading-python", origin: "local" };
+            await deps.loadDataFrame();
+          }
+          yield { stage: "running-query", origin: "local" };
+          const result = await deps.runPython(local.code);
+          yield {
+            stage: "done",
+            result,
+            explanation: local.explanation,
+            chart: local.chart ?? null,
+            narrative: local.narrative,
+            origin: "local",
+            attemptsUsed: 0,
+          };
+        } catch (err) {
+          yield {
+            stage: "error",
+            error: `Local Python failed: ${err instanceof Error ? err.message : String(err)}`,
+            origin: "local",
+            attemptsUsed: 0,
+          };
+        }
+        return;
+      }
+      yield {
+        stage: "validating",
+        sql: local.code,
+        engine: "sql",
+        explanation: local.explanation,
+        chart: local.chart ?? null,
+        origin: "local",
+      };
+      const validation = validateSql(local.code, csvData);
+      if (!validation.valid) {
+        yield {
+          stage: "error",
+          error: `Local query was rejected: ${validation.reason ?? "invalid SQL"}`,
+          origin: "local",
+          attemptsUsed: 0,
+        };
+        return;
+      }
+      yield { stage: "running-query", sql: validation.sql, origin: "local" };
+      try {
+        const result = await deps.runSql(validation.sql);
+        yield {
+          stage: "done",
+          result,
+          explanation: local.explanation,
+          chart: local.chart ?? null,
+          narrative: local.narrative,
+          origin: "local",
+          ...(local.aggregate ? { aggregate: local.aggregate } : {}),
+          attemptsUsed: 0,
+        };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Query execution failed.";
+        yield {
+          stage: "error",
+          error: describeActionableSqlError(csvData, message),
+          origin: "local",
+          attemptsUsed: 0,
+        };
+      }
+      return;
+    }
+  }
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     yield { stage: "generating-sql" };
@@ -163,20 +285,45 @@ export async function* runQueryWithRetries(
         return;
       }
 
-      yield { stage: "running-query", sql: validation.sql };
+      let executableSql = validation.sql;
+      const groupedSql = normalizeGroupedSql(executableSql, csvData);
+      if (groupedSql.changed) {
+        const normalizedValidation = validateSql(groupedSql.sql, csvData);
+        if (normalizedValidation.valid) executableSql = normalizedValidation.sql;
+      }
+      yield { stage: "running-query", sql: executableSql };
       try {
-        const result = await deps.runSql(validation.sql);
-        yield { stage: "done", result, attemptsUsed: attempt };
+        let result: QueryResult;
+        try {
+          result = await deps.runSql(executableSql);
+        } catch (firstError) {
+          const firstMessage = firstError instanceof Error ? firstError.message : "Query execution failed.";
+          const repair = repairSqlConversion(executableSql, csvData, firstMessage);
+          if (!repair.repaired) throw firstError;
+          executableSql = repair.sql;
+          yield { stage: "running-query", sql: executableSql };
+          result = await deps.runSql(executableSql);
+          const normalizedResult = isGroupedQuery(executableSql, "sql")
+            ? normalizeGroupedResult(result, csvData, { code: executableSql, engine: "sql" }).result
+            : result;
+          yield { stage: "done", result: normalizedResult, attemptsUsed: attempt, sql: executableSql };
+          return;
+        }
+        const finalResult = isGroupedQuery(executableSql, "sql")
+          ? normalizeGroupedResult(result, csvData, { code: executableSql, engine: "sql" }).result
+          : result;
+        yield { stage: "done", result: finalResult, attemptsUsed: attempt };
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : "Query execution failed.";
+        const actionable = describeActionableSqlError(csvData, message);
         if (attempt < MAX_ATTEMPTS) {
-          previousAttempt = { engine, code, error: message };
+          previousAttempt = { engine, code, error: actionable };
           continue;
         }
         yield {
           stage: "error",
-          error: `Couldn't find a working query after ${MAX_ATTEMPTS} attempts. Last error: ${message}`,
+          error: `Couldn't find a working query after ${MAX_ATTEMPTS} attempts. ${actionable}`,
         };
         return;
       }
@@ -202,7 +349,10 @@ export async function* runQueryWithRetries(
         }
         yield { stage: "running-query" };
         const result = await deps.runPython(code);
-        yield { stage: "done", result, attemptsUsed: attempt };
+        const finalResult = isGroupedQuery(code, "python")
+          ? normalizeGroupedResult(result, csvData, { code, engine: "python" }).result
+          : result;
+        yield { stage: "done", result: finalResult, attemptsUsed: attempt };
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : "Python execution failed.";

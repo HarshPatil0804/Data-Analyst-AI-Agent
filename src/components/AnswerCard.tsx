@@ -1,10 +1,17 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { AskStage, ConversationTurn } from "../hooks/useAskQuestion";
 import type { Engine } from "../lib/llm";
 import { PROVIDER_OPTIONS, type ProviderId } from "../lib/providers";
 import { chooseChartType } from "../lib/chartSelection";
 import { ResultTable } from "./ResultTable";
-import { ChartViewer } from "./ChartViewer";
+import { ChartViewer, type ChartPinRequest } from "./ChartViewer";
+import { SpeechPlayer } from "./SpeechPlayer";
+import { stripMarkdownForSpeech } from "../lib/language";
+
+const PinToDashboardDialog = lazy(() =>
+  import("./PinToDashboardDialog").then((module) => ({ default: module.PinToDashboardDialog }))
+);
 
 interface AnswerCardProps {
   turn: ConversationTurn;
@@ -48,8 +55,19 @@ export function AnswerCard({
   selectedProvider,
   onRegenerate,
 }: AnswerCardProps) {
+  const { t } = useTranslation();
   const { stage, question, sql, engine, provider, result, narrative, statsSummary, error, attemptsUsed, summary } = turn;
+  const explanation = turn.explanation ?? null;
   const [copied, setCopied] = useState(false);
+  const [pinRequest, setPinRequest] = useState<ChartPinRequest | null>(null);
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const speechText = useMemo(() => {
+    const parts = [summary, explanation, narrative].filter((part): part is string => Boolean(part));
+    const combined = stripMarkdownForSpeech(parts.join(". "));
+    if (combined) return combined;
+    if (stage === "done" && result) return t("voice.answerReady", { defaultValue: "The answer is ready in the table." });
+    return "";
+  }, [summary, explanation, narrative, stage, result, t]);
 
   const isBusy =
     stage === "generating-sql" ||
@@ -58,8 +76,11 @@ export function AnswerCard({
     stage === "computing-stats" ||
     stage === "running-query";
 
-  const providerLabel = PROVIDER_OPTIONS.find((p) => p.id === provider)?.label ?? provider;
-  const usedFallback = stage === "done" && provider !== selectedProvider;
+  const isLocal = turn.origin === "local" || engine === "meta";
+  const providerLabel = isLocal
+    ? t("answer.local", { defaultValue: "Local" })
+    : PROVIDER_OPTIONS.find((p) => p.id === provider)?.label ?? provider;
+  const usedFallback = !isLocal && stage === "done" && provider !== selectedProvider;
 
   // Sort tweaks only apply when the result fits the classic "one label +
   // one numeric value" shape chooseChartType already detects — for wider,
@@ -92,6 +113,17 @@ export function AnswerCard({
 
   const displayedResult = displayResult ?? result;
 
+  function handlePinTable() {
+    if (!result) return;
+    setPinRequest({
+      chart: { type: "none", title: t("dashboard.tableTitle") },
+      result,
+      activeType: "table",
+      xAxis: "",
+      yAxis: "",
+    });
+  }
+
   return (
     <div className="turn-enter flex gap-3 w-full">
       <div className="flex-shrink-0 flex items-start justify-center pt-6">
@@ -106,7 +138,7 @@ export function AnswerCard({
       <div className="clay p-6 flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm text-[var(--color-text-muted)]">You asked</p>
+            <p className="text-sm text-[var(--color-text-muted)]">{t("answer.youAsked")}</p>
             <div className="flex items-center gap-2 mb-4 flex-wrap">
               <p className="font-medium text-[var(--color-text)]">{question}</p>
               {engine && (
@@ -117,36 +149,48 @@ export function AnswerCard({
                 </span>
               )}
               {engine && (
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
+                <span
+                  className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
+                  title={
+                    isLocal
+                      ? t("answer.localHint", {
+                          defaultValue: "Computed locally without calling an external AI provider",
+                        })
+                      : providerLabel
+                  }
+                >
                   {providerLabel}
                 </span>
               )}
               {usedFallback && (
                 <span
                   className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                  title="Your selected provider was busy, so this answer came from a different one automatically"
+                  title={t("answer.autoSwitchedTitle", { defaultValue: "Your selected provider was busy, so this answer came from a different one automatically" })}
                 >
-                  auto-switched
+                  {t("answer.autoSwitched")}
                 </span>
               )}
               {stage === "done" && attemptsUsed > 1 && (
                 <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300">
-                  Self-corrected after {attemptsUsed} attempts
+                  {t("answer.selfCorrected", { count: attemptsUsed })}
                 </span>
               )}
             </div>
           </div>
 
           {stage === "done" && (
-            <button
-              onClick={() => onRegenerate(turn.id)}
-              disabled={disableActions}
-              title="Ask this again, replacing this answer with a fresh attempt"
-              aria-label="Regenerate this answer"
-              className="flex-shrink-0 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] disabled:opacity-40 disabled:pointer-events-none"
-            >
-              ↻ Regenerate
-            </button>
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <SpeechPlayer text={speechText} />
+              <button
+                onClick={() => onRegenerate(turn.id)}
+                disabled={disableActions}
+                title={t("answer.regenerateTitle", { defaultValue: "Ask this again, replacing this answer with a fresh attempt" })}
+                aria-label={t("answer.regenerate")}
+                className="flex-shrink-0 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                ↻ {t("answer.regenerate")}
+              </button>
+            </div>
           )}
         </div>
 
@@ -163,7 +207,7 @@ export function AnswerCard({
                 style={{ animationDelay: "0.3s" }}
               />
             </span>
-            {STAGE_LABELS[stage]}
+            {t(`stage.${stage}`, { defaultValue: STAGE_LABELS[stage] })}
           </div>
         )}
 
@@ -179,7 +223,7 @@ export function AnswerCard({
             {statsSummary && (
               <details className="mt-3 group">
                 <summary className="text-xs text-[var(--color-text-muted)] cursor-pointer hover:text-[var(--color-text)] select-none">
-                  Show the real numbers behind this
+                  {t("answer.showNumbers")}
                 </summary>
                 <pre className="mt-2 clay-inset p-3 text-xs text-[var(--color-text-muted)] whitespace-pre-wrap font-mono">
                   {statsSummary}
@@ -189,23 +233,39 @@ export function AnswerCard({
           </div>
         )}
 
+        {pinNotice && (
+          <p className="mb-2 text-xs text-green-700 dark:text-green-300" role="status">
+            {pinNotice}
+          </p>
+        )}
+
         {/* Visual Chart Section (ECharts Smart Charting) */}
         {result && (
-          <ChartViewer
-            chart={turn.chart}
-            result={displayedResult ?? result}
-            explanation={turn.explanation}
-            onPinToDashboard={(pinData) => {
-              console.log("Chart pinned to dashboard:", pinData);
-            }}
-          />
+          <>
+            <ChartViewer
+              chart={turn.chart}
+              result={displayedResult ?? result}
+              explanation={turn.explanation}
+              chartTypeOverride={turn.displayOverride?.chartType ?? null}
+              onPinToDashboard={setPinRequest}
+            />
+            <div className="flex justify-end mb-4 -mt-2">
+              <button
+                type="button"
+                onClick={handlePinTable}
+                className="clay clay-pressable px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+              >
+                📌 {t("dashboard.pinTable")}
+              </button>
+            </div>
+          </>
         )}
 
         {/* Collapsible Progressive Reveal Query Code Section */}
         {sql && (
           <details className="mb-4 group" open={devMode}>
             <summary className="text-xs font-semibold text-[var(--color-text-muted)] cursor-pointer hover:text-[var(--color-accent)] select-none flex items-center gap-1.5 py-1">
-              <span>⚡ View Generated {engine === "python" ? "Python Code" : "SQL Query"}</span>
+              <span>⚡ {t("answer.viewCode")} — {engine === "python" ? "Python" : "SQL"}</span>
             </summary>
             <div className="relative mt-2">
               <pre className="clay-inset p-3 pr-16 text-xs text-[var(--color-text)] whitespace-pre-wrap font-mono overflow-x-auto">
@@ -215,7 +275,7 @@ export function AnswerCard({
                 onClick={handleCopyCode}
                 className="absolute top-2 right-2 text-[10px] font-medium px-2 py-1 rounded-full clay clay-pressable text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
               >
-                {copied ? "Copied!" : "Copy"}
+                {copied ? t("answer.copied") : t("answer.copy")}
               </button>
             </div>
           </details>
@@ -228,6 +288,22 @@ export function AnswerCard({
           <p className="mt-3 text-sm text-[var(--color-text-muted)] italic leading-relaxed">{summary}</p>
         )}
       </div>
+
+      {pinRequest && (
+        <Suspense fallback={null}>
+          <PinToDashboardDialog
+            request={pinRequest}
+            provenance={{
+              question: turn.question,
+              engine: turn.engine,
+              code: turn.sql,
+              aggregate: turn.aggregate ?? undefined,
+            }}
+            onClose={() => setPinRequest(null)}
+            onResult={(message) => setPinNotice(message)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

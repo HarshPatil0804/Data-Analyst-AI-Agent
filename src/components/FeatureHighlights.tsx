@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Reveal } from "./Reveal";
 
 interface Highlight {
@@ -24,18 +25,19 @@ const HIGHLIGHTS: Highlight[] = [
   {
     title: "$0 to run",
     description:
-      "DuckDB and Python execute entirely in your browser. No backend, no server cost, no server risk.",
+      "DuckDB and Python execute entirely in your browser. Questions, column metadata and computed result previews go to the AI provider; your dataset itself is not uploaded.",
   },
 ];
 
 export function FeatureHighlights() {
+  const { t } = useTranslation();
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
       {HIGHLIGHTS.map((h, i) => (
         <Reveal key={h.title} delayMs={i * 100}>
           <div className="clay p-5">
-            <p className="font-semibold text-[var(--color-text)]">{h.title}</p>
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{h.description}</p>
+            <p className="font-semibold text-[var(--color-text)]">{t(`feature.${i}.title`, { defaultValue: h.title })}</p>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t(`feature.${i}.description`, { defaultValue: h.description })}</p>
           </div>
         </Reveal>
       ))}

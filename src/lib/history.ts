@@ -67,3 +67,12 @@ export async function deleteHistoryEntry(id: string): Promise<void> {
     // than an error interrupting someone browsing their own history.
   }
 }
+
+export async function deleteAllHistory(userId: string): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.from("conversation_history").delete().eq("user_id", userId);
+  } catch {
+    // Best-effort persistence only.
+  }
+}

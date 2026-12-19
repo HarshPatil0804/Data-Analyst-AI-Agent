@@ -3,14 +3,8 @@ Drop 2 screenshot files here with these exact names (referenced by the root READ
 - 01-homepage.png
 - 02-sql-answer-chart.png
 
-This file itself can be deleted once the real screenshots are in place.
+These screenshots are still owner-supplied placeholders; this file can be deleted once the real screenshots are in place.
 
 ---
 
-**Separately:** `index.html` now references `/og-image.png` (Open Graph / Twitter
-card image — what shows up when the live link is shared on LinkedIn, Slack,
-Discord, etc.). That file needs to go in `public/og-image.png` at the project
-root (not this folder), standard size **1200×630px**. Can reuse one of the
-two screenshots above cropped to that ratio, or a purpose-made banner — just
-needs to exist for the social preview to actually show anything instead of
-a blank/broken image.
+**OG image status (17 December 2026):** `public/og-image.png` now exists as a new original project-branded 1200×630 image rendered from `docs/proposed-assets/og-image.svg` (self-authored geometric SVG, no third-party artwork or bundled fonts). It was added so the current `/og-image.png` metadata reference resolves in the production build; owner approval or replacement is still pending. Current `index.html` uses relative `/og-image.png`; the proposed absolute-URL + dimensions/alt metadata fix (with final production domain) is in `docs/proposed-changes/index-html.proposed` and `docs/proposed-changes/index-html-metadata.diff`.

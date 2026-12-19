@@ -1,9 +1,12 @@
+import { useTranslation } from "react-i18next";
+
 interface DevModeToggleProps {
   devMode: boolean;
   onChange: (next: boolean) => void;
 }
 
 export function DevModeToggle({ devMode, onChange }: DevModeToggleProps) {
+  const { t } = useTranslation();
   return (
     <button
       type="button"
@@ -26,7 +29,7 @@ export function DevModeToggle({ devMode, onChange }: DevModeToggleProps) {
           strokeLinejoin="round"
         />
       </svg>
-      Dev Mode
+      {t("devMode.label", { defaultValue: "Dev Mode" })}
     </button>
   );
 }

@@ -1,0 +1,14 @@
+--- a/package.json
++++ b/package.json
+@@ -16,3 +16,3 @@
+   "author": "Harsh Patil",
+-  "license": "MIT",
++  "license": "UNLICENSED",
+   "repository": {
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -9,3 +9,3 @@
+       "version": "1.0.0",
+-      "license": "MIT",
++      "license": "UNLICENSED",
+       "dependencies": {

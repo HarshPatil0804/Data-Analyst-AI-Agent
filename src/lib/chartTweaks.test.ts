@@ -56,9 +56,23 @@ describe("parseChartTweak — must not swallow real questions", () => {
     expect(parseChartTweak("")).toBeNull();
   });
 
+  it("detects chart-type tweaks in supported languages", () => {
+    expect(parseChartTweak("इसे पाई चार्ट बनाओ")).toEqual({ chartType: "pie" });
+    expect(parseChartTweak("हे लाइन चार्ट दाखवा")).toEqual({ chartType: "line" });
+    expect(parseChartTweak("muestra como gráfico de barras")).toEqual({ chartType: "bar" });
+    expect(parseChartTweak("afficher comme camembert")).toEqual({ chartType: "pie" });
+    expect(parseChartTweak("तक्ता दाखवा")).toEqual({ chartType: "table" });
+  });
+
   it("does not treat 'give me a table of X' as a tweak — that's a new question, not a display change", () => {
     // Deliberately NOT in the framing list: "give me" is too generic and
     // collides with genuine new questions like this one.
     expect(parseChartTweak("give me a table of revenue by category")).toBeNull();
+    expect(
+      parseChartTweak("प्रदेशानुसार एकूण महसूल मोजा आणि बार चार्ट दाखवा.", "mr")
+    ).toBeNull();
+    expect(
+      parseChartTweak("क्षेत्र के अनुसार कुल राजस्व की गणना करें और बार चार्ट बनाएं।", "hi")
+    ).toBeNull();
   });
 });

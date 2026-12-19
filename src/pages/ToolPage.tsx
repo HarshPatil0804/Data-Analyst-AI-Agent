@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useCsvData } from "../hooks/useCsvData";
 import { useDuckDb } from "../hooks/useDuckDb";
 import { useAskQuestion } from "../hooks/useAskQuestion";
@@ -19,14 +20,34 @@ import { FollowUpChips } from "../components/FollowUpChips";
 import { WelcomeSummary } from "../components/WelcomeSummary";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
+import { LanguageSelector } from "../components/LanguageSelector";
+import { useLanguage } from "../contexts/LanguageContext";
+import { useDashboard } from "../contexts/DashboardContext";
 
 export function ToolPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const { responseLanguage } = useLanguage();
+  const dashboard = useDashboard();
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [isSampleData, setIsSampleData] = useState(false);
   const csv = useCsvData();
   const duckDb = useDuckDb();
-  const ask = useAskQuestion(csv.data, uploadedFile);
+  const [aiConsent, setAiConsent] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("ai-data-analyst:ai-consent") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [allowResultSharing, setAllowResultSharing] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("ai-data-analyst:result-sharing") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const ask = useAskQuestion(csv.data, uploadedFile, { allowResultSharing, responseLanguage });
   const devMode = useDevMode();
   const welcome = useWelcomeSummary(csv.data, duckDb.isTableReady);
 
@@ -40,16 +61,36 @@ export function ToolPage() {
     navigate(`/#${id}`);
   }
 
-  function loadFile(file: File, isSample: boolean) {
+  async function loadFile(file: File, isSample: boolean) {
     setUploadedFile(file);
     setIsSampleData(isSample);
-    csv.loadFile(file);
-    duckDb.loadTable(file);
     ask.reset();
-    // Phase 25: start downloading Pyodide + loading this file into pandas
-    // now, in the background, instead of waiting for the first question
-    // that actually routes to Python. Fire-and-forget by design.
-    warmUpPyodide(file);
+    const parsed = await csv.loadFile(file);
+    if (!parsed) return;
+    // Load the already-parsed normalized dataset into both engines — no
+    // format is ever re-read as raw CSV text.
+    dashboard.registerDataset(parsed);
+    duckDb.loadTable(parsed);
+    // Start warming Pyodide in the background after upload.
+    warmUpPyodide(parsed);
+  }
+
+  function acceptAiConsent() {
+    setAiConsent(true);
+    try {
+      window.localStorage.setItem("ai-data-analyst:ai-consent", "1");
+    } catch {
+      // Best-effort only.
+    }
+  }
+
+  function toggleResultSharing(next: boolean) {
+    setAllowResultSharing(next);
+    try {
+      window.localStorage.setItem("ai-data-analyst:result-sharing", next ? "1" : "0");
+    } catch {
+      // Best-effort only.
+    }
   }
 
   function handleFileSelected(file: File) {
@@ -65,6 +106,7 @@ export function ToolPage() {
     setIsSampleData(false);
     csv.reset();
     duckDb.resetTable();
+    dashboard.clearActiveDataset();
     ask.reset();
   }
 
@@ -90,10 +132,10 @@ export function ToolPage() {
       <div className="w-full max-w-4xl flex flex-col gap-6">
         <div className="text-center">
           <h1 className="text-2xl font-semibold text-[var(--color-text)]">
-            AI Data Analyst Agent
+            {t("app.name")}
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Ask questions about your data in plain English
+            {t("tool.subtitle")}
           </p>
         </div>
 
@@ -115,7 +157,7 @@ export function ToolPage() {
 
         {duckDb.tableError && (
           <div className="rounded-2xl bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300">
-            DuckDB error: {duckDb.tableError}
+            {t("tool.duckdbError")} {duckDb.tableError}
           </div>
         )}
 
@@ -124,21 +166,48 @@ export function ToolPage() {
             {welcome.text && <WelcomeSummary text={welcome.text} />}
             {welcome.loading && !welcome.text && (
               <p className="text-xs text-[var(--color-text-muted)] text-center">
-                Looking at your data…
+                {t("tool.looking")}
               </p>
             )}
           </>
         )}
 
-        {csv.data && (
-          <div className="flex items-center justify-end gap-2">
+        {csv.data && !aiConsent && (
+          <div className="clay p-5 text-sm text-[var(--color-text)] flex flex-col gap-3">
+            <p className="font-semibold">{t("tool.consentTitle")}</p>
+            <p className="text-[var(--color-text-muted)] leading-relaxed">
+              {t("tool.consentBody")}
+            </p>
+            <div className="flex justify-end">
+              <button
+                onClick={acceptAiConsent}
+                className="px-4 py-2 text-sm font-semibold rounded-xl bg-[var(--color-accent)] text-white"
+              >
+                {t("tool.consentAccept")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {csv.data && aiConsent && (
+          <div className="flex items-center justify-end gap-2 flex-wrap">
+            <label className="text-xs text-[var(--color-text-muted)] flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowResultSharing}
+                onChange={(e) => toggleResultSharing(e.target.checked)}
+              />
+              {t("tool.sendPreviews")}
+            </label>
+            <LanguageSelector kind="response" />
+            <LanguageSelector kind="voice" />
             <DevModeToggle devMode={devMode.devMode} onChange={devMode.setDevMode} />
-            <span className="text-xs text-[var(--color-text-muted)]">Model:</span>
+            <span className="text-xs text-[var(--color-text-muted)]">{t("tool.model")}</span>
             <ProviderSelector value={ask.provider} onChange={ask.setProvider} disabled={isBusy} />
           </div>
         )}
 
-        {csv.data && (
+        {csv.data && aiConsent && (
           <AskBar onAsk={ask.ask} isBusy={isBusy} cooldownUntil={ask.cooldownUntil} />
         )}
 
@@ -147,7 +216,7 @@ export function ToolPage() {
             (before anything's been asked) and FollowUpChips (after the
             latest answer) occupy the exact same slot, one replacing the
             other as the conversation progresses. */}
-        {csv.data && isSampleData && ask.turns.length === 0 && (
+        {csv.data && aiConsent && isSampleData && ask.turns.length === 0 && (
           <SampleQuestions onAsk={ask.ask} isBusy={isBusy} cooldownUntil={ask.cooldownUntil} />
         )}
         {csv.data && ask.turns.length > 0 && (
@@ -161,7 +230,7 @@ export function ToolPage() {
 
         {csv.data && duckDb.isLoadingTable && (
           <p className="text-xs text-[var(--color-text-muted)] text-center">
-            Loading table into DuckDB…
+            {t("tool.loadingTable")}
           </p>
         )}
 
@@ -171,7 +240,7 @@ export function ToolPage() {
               onClick={handleExportConversation}
               className="text-xs font-medium text-[var(--color-accent)] hover:underline"
             >
-              Export conversation
+              {t("tool.exportConversation")}
             </button>
           </div>
         )}

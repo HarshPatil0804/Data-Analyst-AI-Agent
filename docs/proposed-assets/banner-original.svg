@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" role="img" aria-label="AI Data Analyst Agent banner">
+  <defs>
+    <linearGradient id="banner-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f0d1e"/>
+      <stop offset="55%" stop-color="#1c1a2e"/>
+      <stop offset="100%" stop-color="#272244"/>
+    </linearGradient>
+    <linearGradient id="banner-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5b5fc7"/>
+      <stop offset="100%" stop-color="#9296f0"/>
+    </linearGradient>
+    <pattern id="banner-grid" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M80 0H0V80" fill="none" stroke="#a29cc2" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="500" rx="28" fill="url(#banner-bg)"/>
+  <rect width="1600" height="500" rx="28" fill="url(#banner-grid)"/>
+  <circle cx="1360" cy="70" r="210" fill="#5b5fc7" opacity="0.18"/>
+  <circle cx="1500" cy="430" r="150" fill="#9296f0" opacity="0.12"/>
+
+  <g font-family="Segoe UI, system-ui, Arial, sans-serif">
+    <text x="86" y="84" font-size="15" font-weight="700" letter-spacing="3" fill="#9296f0">EXECUTED · VERIFIED · CLIENT-SIDE</text>
+    <text x="86" y="176" font-size="66" font-weight="700" fill="#f8f7fb">AI Data Analyst Agent</text>
+    <text x="86" y="228" font-size="24" font-weight="400" fill="#c9c5dc">Upload a CSV, XLS, XLSX or JSON file. Ask in plain language.</text>
+    <text x="86" y="262" font-size="24" font-weight="400" fill="#c9c5dc">Get a real, executed and verified answer — never a guess.</text>
+
+    <g transform="translate(86,312)">
+      <rect x="0" y="0" width="172" height="38" rx="19" fill="#2a2740" stroke="#4d4780"/>
+      <text x="86" y="25" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1" fill="#eceafc">DUCKDB-WASM</text>
+      <rect x="186" y="0" width="138" height="38" rx="19" fill="#2a2740" stroke="#4d4780"/>
+      <text x="255" y="25" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1" fill="#eceafc">PYODIDE</text>
+      <rect x="338" y="0" width="238" height="38" rx="19" fill="#2a2740" stroke="#4d4780"/>
+      <text x="457" y="25" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1" fill="#eceafc">5-PROVIDER FAILOVER</text>
+      <rect x="590" y="0" width="184" height="38" rx="19" fill="#2a2740" stroke="#4d4780"/>
+      <text x="682" y="25" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1" fill="#eceafc">12 LANGUAGES</text>
+    </g>
+    <text x="86" y="452" font-size="13" font-weight="600" letter-spacing="2" fill="#a29cc2">CSV · XLS · XLSX · JSON · SQL · PYTHON · INSIGHTS · DASHBOARDS</text>
+  </g>
+
+  <g transform="translate(1010,76)">
+    <rect x="0" y="0" width="500" height="348" rx="26" fill="#17142b" stroke="#3d3958" stroke-width="2"/>
+    <rect x="22" y="22" width="456" height="304" rx="18" fill="#1c1a2e" stroke="#322f52"/>
+    <text x="48" y="58" font-family="Segoe UI, system-ui, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#9296f0">VERIFIED RESULT</text>
+    <circle cx="444" cy="53" r="6" fill="#9296f0"/>
+    <rect x="48" y="84" width="404" height="1" fill="#322f52"/>
+
+    <g transform="translate(58,114)">
+      <rect x="0" y="0" width="60" height="142" rx="8" fill="#5b5fc7"/>
+      <rect x="78" y="34" width="60" height="108" rx="8" fill="#9296f0"/>
+      <rect x="156" y="66" width="60" height="76" rx="8" fill="#322f52"/>
+      <rect x="234" y="16" width="60" height="126" rx="8" fill="#9296f0" opacity="0.75"/>
+      <rect x="312" y="46" width="60" height="96" rx="8" fill="#5b5fc7" opacity="0.8"/>
+      <path d="M8 102 L92 80 L170 106 L252 54 L340 72" fill="none" stroke="#f8f7fb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="252" cy="54" r="7" fill="#f8f7fb"/>
+    </g>
+    <rect x="48" y="282" width="238" height="18" rx="9" fill="#322f52"/>
+    <rect x="48" y="282" width="154" height="18" rx="9" fill="url(#banner-accent)"/>
+    <text x="404" y="301" text-anchor="end" font-family="Segoe UI, system-ui, Arial, sans-serif" font-size="11" font-weight="600" fill="#a29cc2">EXECUTED &amp; CHECKED</text>
+  </g>
+</svg>

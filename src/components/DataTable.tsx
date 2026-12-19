@@ -1,4 +1,6 @@
+import { useTranslation } from "react-i18next";
 import type { ParsedCsv, ColumnType } from "../lib/csv";
+import { useLanguage } from "../contexts/LanguageContext";
 
 interface DataTableProps {
   data: ParsedCsv;
@@ -11,10 +13,12 @@ const TYPE_BADGE_STYLES: Record<ColumnType, string> = {
   string: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
   boolean: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
   date: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300",
-  empty: "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300",
+  empty: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
 };
 
 export function DataTable({ data, onReset, previewRowCount = 50 }: DataTableProps) {
+  const { t } = useTranslation();
+  const { formatNumber } = useLanguage();
   const previewRows = data.rows.slice(0, previewRowCount);
 
   return (
@@ -23,14 +27,14 @@ export function DataTable({ data, onReset, previewRowCount = 50 }: DataTableProp
         <div>
           <h2 className="font-semibold text-[var(--color-text)]">{data.fileName}</h2>
           <p className="text-sm text-[var(--color-text-muted)]">
-            {data.totalRows.toLocaleString("en-US")} rows · {data.columns.length} columns
+            {t("tool.rowsCols", { rows: formatNumber(data.totalRows), cols: data.columns.length })}
           </p>
         </div>
         <button
           onClick={onReset}
           className="text-sm font-medium text-[var(--color-accent)] hover:underline"
         >
-          Upload a different file
+          {t("tool.uploadOther")}
         </button>
       </div>
 
@@ -42,7 +46,12 @@ export function DataTable({ data, onReset, previewRowCount = 50 }: DataTableProp
         </div>
       )}
 
-      <div className="clay-inset overflow-x-auto p-1">
+      <div
+        className="clay-inset overflow-x-auto p-1"
+        role="region"
+        tabIndex={0}
+        aria-label={t("tool.showingRows", { shown: formatNumber(previewRows.length), total: formatNumber(data.totalRows) })}
+      >
         <table className="min-w-full text-sm text-left">
           <thead className="bg-[var(--color-surface-muted)] sticky top-0">
             <tr>
@@ -80,7 +89,7 @@ export function DataTable({ data, onReset, previewRowCount = 50 }: DataTableProp
       </div>
 
       <p className="mt-3 text-xs text-[var(--color-text-muted)]">
-        Showing {previewRows.length.toLocaleString("en-US")} of {data.totalRows.toLocaleString("en-US")} rows
+        {t("tool.showingRows", { shown: formatNumber(previewRows.length), total: formatNumber(data.totalRows) })}
       </p>
     </div>
   );

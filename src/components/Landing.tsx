@@ -2,6 +2,7 @@ import { FeatureHighlights } from "./FeatureHighlights";
 import { ArchitectureVisual } from "./ArchitectureVisual";
 import { TechStackBadges } from "./TechStackBadges";
 import { TerminalDemo } from "./TerminalDemo";
+import { useTranslation } from "react-i18next";
 import { Reveal } from "./Reveal";
 
 interface LandingProps {
@@ -9,18 +10,18 @@ interface LandingProps {
 }
 
 export function Landing({ onTryDemo }: LandingProps) {
+  const { t } = useTranslation();
   return (
     <div className="w-full max-w-4xl flex flex-col items-center gap-16 py-8">
       <div className="text-center flex flex-col items-center gap-4">
         <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-accent)]">
-          Zero-cost · Client-side · Self-correcting
+          {t("landing.badge")}
         </span>
         <h2 className="text-3xl sm:text-4xl font-semibold text-[var(--color-text)] max-w-2xl">
-          Ask your data questions in plain English.
+          {t("landing.title")}
         </h2>
         <p className="text-lg text-[var(--color-text-muted)] max-w-xl">
-          Get a real, verified answer back — not a guess. Every response is actual SQL or Python,
-          executed and checked, not just confident-sounding prose.
+          {t("landing.subtitle")}
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
@@ -28,7 +29,7 @@ export function Landing({ onTryDemo }: LandingProps) {
             onClick={onTryDemo}
             className="clay clay-pressable clay-solid-accent text-white text-sm font-medium px-6 py-3"
           >
-            Try the live demo ↓
+            {t("landing.try")}
           </button>
         </div>
       </div>
@@ -38,19 +39,19 @@ export function Landing({ onTryDemo }: LandingProps) {
       </Reveal>
 
       <div id="features" className="w-full flex flex-col items-center gap-6 scroll-mt-24">
-        <h3 className="text-xl font-semibold text-[var(--color-text)]">Why this is different</h3>
+        <h3 className="text-xl font-semibold text-[var(--color-text)]">{t("landing.why")}</h3>
         <FeatureHighlights />
       </div>
 
       <div id="architecture" className="w-full flex flex-col items-center gap-6 scroll-mt-24">
-        <h3 className="text-xl font-semibold text-[var(--color-text)]">How it works</h3>
+        <h3 className="text-xl font-semibold text-[var(--color-text)]">{t("landing.how")}</h3>
         <Reveal className="w-full flex justify-center">
           <ArchitectureVisual />
         </Reveal>
       </div>
 
       <div className="w-full flex flex-col items-center gap-6">
-        <h3 className="text-xl font-semibold text-[var(--color-text)]">Built with</h3>
+        <h3 className="text-xl font-semibold text-[var(--color-text)]">{t("landing.built")}</h3>
         <Reveal>
           <TechStackBadges />
         </Reveal>

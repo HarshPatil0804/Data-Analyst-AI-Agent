@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { SAMPLE_QUESTIONS } from "../lib/sampleData";
 
 interface SampleQuestionsProps {
@@ -8,6 +9,7 @@ interface SampleQuestionsProps {
 }
 
 export function SampleQuestions({ onAsk, isBusy, cooldownUntil = 0 }: SampleQuestionsProps) {
+  const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -22,7 +24,7 @@ export function SampleQuestions({ onAsk, isBusy, cooldownUntil = 0 }: SampleQues
   return (
     <div className="flex flex-wrap gap-2">
       <span className="text-xs text-[var(--color-text-muted)] w-full">
-        Try one of these:
+        {t("sample.try", { defaultValue: "Try one of these:" })}
       </span>
       {SAMPLE_QUESTIONS.map((q) => (
         <button

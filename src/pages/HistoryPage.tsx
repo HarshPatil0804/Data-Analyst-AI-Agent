@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../contexts/AuthContext";
 import { isAuthConfigured } from "../lib/supabase";
-import { fetchHistory, deleteHistoryEntry, type HistoryEntry } from "../lib/history";
+import { fetchHistory, deleteHistoryEntry, deleteAllHistory, type HistoryEntry } from "../lib/history";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 
@@ -25,6 +26,7 @@ function groupByDataset(entries: HistoryEntry[]): Map<string, HistoryEntry[]> {
 
 export function HistoryPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { user, loading: authLoading } = useAuth();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +48,12 @@ export function HistoryPage() {
     await deleteHistoryEntry(id);
   }
 
+  async function handleClearAll() {
+    if (!user) return;
+    setEntries([]);
+    await deleteAllHistory(user.id);
+  }
+
   function handleNavigate(id: string) {
     if (id === "top") navigate("/");
   }
@@ -58,11 +66,26 @@ export function HistoryPage() {
 
       <div className="w-full max-w-4xl flex flex-col gap-6">
         <div className="text-center">
-          <h1 className="text-2xl font-semibold text-[var(--color-text)]">Your history</h1>
+          <h1 className="text-2xl font-semibold text-[var(--color-text)]">{t("history.title")}</h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
             Every question you've asked, grouped by dataset
           </p>
+          <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+            History is stored in Supabase only while you are logged in. Delete entries below at
+            any time.
+          </p>
         </div>
+
+        {isAuthConfigured && user && entries.length > 0 && (
+          <div className="flex justify-end">
+            <button
+              onClick={handleClearAll}
+              className="text-xs text-[var(--color-text-muted)] hover:text-red-500 transition-colors"
+            >
+              {t("history.clearAll", { defaultValue: "Clear all history" })}
+            </button>
+          </div>
+        )}
 
         {!isAuthConfigured && (
           <div className="clay p-6 text-center text-sm text-[var(--color-text-muted)]">
@@ -72,7 +95,7 @@ export function HistoryPage() {
 
         {isAuthConfigured && !authLoading && !user && (
           <div className="clay p-6 text-center text-sm text-[var(--color-text-muted)]">
-            Log in from the navbar above to see your saved history.
+            {t("history.loginPrompt")}
           </div>
         )}
 

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import i18n from "../i18n";
 
 interface Props {
   children: ReactNode;
@@ -36,17 +37,16 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="min-h-screen flex items-center justify-center px-4">
           <div className="clay p-8 max-w-md w-full text-center flex flex-col items-center gap-4">
             <h1 className="text-xl font-semibold text-[var(--color-text)]">
-              Something went wrong
+              {i18n.t("error.title", { defaultValue: "Something went wrong" })}
             </h1>
             <p className="text-sm text-[var(--color-text-muted)]">
-              This page hit an unexpected error. Nothing you uploaded ever
-              leaves your browser, so it's safe to reload and start again.
+              {i18n.t("error.body", { defaultValue: "This page hit an unexpected error. Your dataset was not uploaded to a server, so it is safe to reload and start again." })}
             </p>
             <button
               onClick={this.handleReload}
               className="clay clay-pressable clay-solid-accent text-white text-sm font-medium px-5 py-3"
             >
-              Reload
+              {i18n.t("error.reload", { defaultValue: "Reload" })}
             </button>
           </div>
         </div>

@@ -4,7 +4,7 @@ import type { ParsedCsv } from "./csv";
 import type { QueryResult } from "./duckdb";
 
 describe("buildSchemaDescription", () => {
-  it("includes the table name, column names/types, and sample rows", () => {
+  it("includes the table name, row count, and column names/types without raw sample rows", () => {
     const csv: ParsedCsv = {
       fileName: "x.csv",
       totalRows: 2,
@@ -21,9 +21,11 @@ describe("buildSchemaDescription", () => {
 
     const description = buildSchemaDescription(csv);
     expect(description).toContain("Table name: data");
+    expect(description).toContain("Total rows: 2");
     expect(description).toContain("region (string)");
     expect(description).toContain("revenue (number)");
-    expect(description).toContain("North");
+    expect(description).not.toContain("North");
+    expect(description).not.toContain("100");
   });
 });
 
@@ -58,5 +60,16 @@ describe("summarizeResultForHistory", () => {
   it("summarizes a scalar result", () => {
     const result: QueryResult = { columns: ["total"], rows: [{ total: 21026.25 }] };
     expect(summarizeResultForHistory(result)).toBe("total=21026.25");
+  });
+
+  it("redacts the preview when result sharing is disabled", () => {
+    const result: QueryResult = {
+      columns: ["region", "secret"],
+      rows: [{ region: "North", secret: "alpha" }],
+    };
+    const summary = summarizeResultForHistory(result, false);
+    expect(summary).not.toContain("North");
+    expect(summary).not.toContain("alpha");
+    expect(summary).toMatch(/hidden/i);
   });
 });

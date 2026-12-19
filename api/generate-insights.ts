@@ -1,39 +1,38 @@
-import { DEFAULT_PROVIDER, isProviderId, ProviderError, callWithFallback, type ProviderId } from "./providers";
-import { jsonResponse, log, parseModelJson } from "./_lib/util";
-import { checkRateLimit } from "./_lib/rateLimit";
+import { DEFAULT_PROVIDER, isProviderId, ProviderError, callWithFallback, type ProviderId } from "./_providers/index.js";
+import { jsonResponse, log, parseModelJson } from "./_lib/util.js";
+import { checkRateLimit } from "./_lib/rateLimit.js";
+import {
+  LIMITS,
+  RequestValidationError,
+  readJsonObject,
+  requireString,
+  validateResponseLanguage,
+  languageInstruction,
+  wrapUntrusted,
+  UNTRUSTED_DATA_INSTRUCTION,
+} from "./_lib/validation.js";
 
 export const config = { runtime: "edge" };
-
-interface RequestBody {
-  question?: string;
-  statsSummary?: string;
-  provider?: string;
-}
 
 interface ParsedInsightResponse {
   narrative?: string;
 }
 
 // Deliberately narrow: this model is never given raw rows or asked to
-// compute anything. It only ever narrates numbers it's handed, which is
-// what keeps the insights engine from becoming just "let the LLM guess."
+// compute anything. It only ever narrates numbers it's handed.
 const SYSTEM_PROMPT = `You are a data analyst narrating REAL, precomputed statistics about a
 dataset to answer an open-ended question. The numbers below have already been computed
 correctly by real code — you are not calculating or estimating anything yourself.
 
+${UNTRUSTED_DATA_INSTRUCTION}
+
 Rules:
 - Use ONLY the numbers given below. Never invent, estimate, guess, or extrapolate a figure
   that isn't directly present in the statistics.
-- If the question asks about something the statistics don't cover (a relationship between
-  two specific columns, a metric like "profit margin" that doesn't exist, etc.), say so
-  honestly instead of guessing at an answer.
-- Write 2-4 sentences of plain, direct prose. No bullet lists, no markdown formatting, no
-  preamble like "Based on the data provided...".
-- Respond with ONLY a single JSON object, no markdown fences, no explanation outside the
-  JSON, in exactly this shape: {"narrative": "..."}
-- The narrative value must be valid inside a JSON string: escape any newline as \n and any
-  double quote as \\" (e.g. prefer wording around a quoted value rather than embedding literal
-  quote marks, or escape them if you do).`;
+- If the question asks about something the statistics don't cover, say so honestly instead of guessing.
+- Write 2-4 sentences of plain, direct prose. No bullet lists, no markdown formatting.
+- Respond with ONLY a single JSON object, no markdown fences, in exactly this shape: {"narrative": "..."}
+- The narrative value must be valid inside a JSON string: escape newlines as \\n and quotes as \\".`;
 
 export default async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") {
@@ -45,26 +44,38 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: "Too many requests. Please wait a moment and try again." }, 429);
   }
 
-  let body: RequestBody;
+  let body: Record<string, unknown>;
+  let question: string;
+  let statsSummary: string;
+  let responseLanguage: ReturnType<typeof validateResponseLanguage>;
   try {
-    body = await req.json();
-  } catch {
+    body = await readJsonObject(req);
+    question = requireString(body.question, "question", LIMITS.QUESTION_CHARS);
+    statsSummary = requireString(body.statsSummary, "statsSummary", LIMITS.STATS_CHARS);
+    responseLanguage = validateResponseLanguage(body.responseLanguage);
+  } catch (err) {
+    if (err instanceof RequestValidationError) {
+      return jsonResponse({ error: err.message }, 400);
+    }
     return jsonResponse({ error: "Invalid request body." }, 400);
-  }
-
-  const { question, statsSummary } = body;
-  if (!question?.trim() || !statsSummary?.trim()) {
-    return jsonResponse({ error: "Missing question or statsSummary." }, 400);
   }
 
   const preferredProvider: ProviderId = isProviderId(body.provider) ? body.provider : DEFAULT_PROVIDER;
 
   log("insights_request_received", { preferredProvider });
 
-  const userPrompt = `Dataset statistics:\n${statsSummary}\n\nQuestion: ${question}`;
+  const userPrompt = [
+    wrapUntrusted("untrusted_statistics", statsSummary),
+    wrapUntrusted("untrusted_question", question),
+  ].join("\n\n");
 
   try {
-    const { raw, providerUsed } = await callWithFallback(preferredProvider, SYSTEM_PROMPT, userPrompt, log);
+    const { raw, providerUsed } = await callWithFallback(
+      preferredProvider,
+      SYSTEM_PROMPT + languageInstruction(responseLanguage),
+      userPrompt,
+      log
+    );
 
     const parsed = parseModelJson<ParsedInsightResponse>(raw);
     if (!parsed || typeof parsed.narrative !== "string" || !parsed.narrative.trim()) {
@@ -74,7 +85,7 @@ export default async function handler(req: Request): Promise<Response> {
       );
     }
 
-    return jsonResponse({ narrative: parsed.narrative.trim(), provider: providerUsed }, 200);
+    return jsonResponse({ narrative: parsed.narrative.trim().slice(0, 8000), provider: providerUsed }, 200);
   } catch (err) {
     if (err instanceof ProviderError) {
       log("insights_all_providers_failed", { preferredProvider, status: err.status });
@@ -84,9 +95,6 @@ export default async function handler(req: Request): Promise<Response> {
       preferredProvider,
       message: err instanceof Error ? err.message : String(err),
     });
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : "Unknown error calling the model." },
-      500
-    );
+    return jsonResponse({ error: "Something went wrong while contacting the AI service." }, 500);
   }
 }
