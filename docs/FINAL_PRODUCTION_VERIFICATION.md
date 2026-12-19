@@ -168,7 +168,13 @@ No existing feature was removed, no new product feature or redesign was added, n
 
 ## 9. PR, CI and deployment status
 
-Implementation commit `cfa82c02c030bc5b27eb75510cd24768cf3ac365` and this document are pushed normally to `feature/phase-1-multilingual-voice-bi`; PR #6 is updated with the verification summary. Post-push CI and Vercel deployment status observed after push is recorded in the PR update/final report. The Vercel Preview remains SSO-protected (HTTP 302 to login), so deployed Preview acceptance cannot be claimed from this environment.
+Implementation commit `cfa82c02c030bc5b27eb75510cd24768cf3ac365` and report commit `925f7e78ca3e30bb013abd73946463c5e6f5724d` were pushed normally to `feature/phase-1-multilingual-voice-bi`; PR #6 was updated with the verification summary.
+
+Observed post-push status:
+
+- GitHub Actions CI run `50442315078`: completed with conclusion `success` (`https://github.com/HarshPatil0804/Data-Analyst-AI-Agent/actions/runs/50442315078`); check run `verify` completed with conclusion `success`.
+- Vercel deployment status for `925f7e7`: `success` (`https://vercel.com/data-analyst9/data-analyst-ai-agent/FEqQgh9EsdKk2zrbA9F3hYWnZ58Z`).
+- Deployed Preview browser acceptance still could not be performed: the Preview URL returned HTTP 302 to `vercel.com/sso-api` and then Vercel login. A later documentation-only commit is checked by its own CI run, reported in PR #6.
 
 ## Remaining blockers / required follow-up
 
