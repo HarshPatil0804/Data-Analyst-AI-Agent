@@ -9,7 +9,9 @@ import type {
   CardChartType,
   DashboardCard,
   DashboardGeoConfig,
+  GroupPlan,
   MetricDefinition,
+  SafeAggregateProvenance,
   SnapshotPlan,
 } from "./dashboardTypes";
 import { isMetricDefinitionValid } from "./dashboardEngine";
@@ -26,6 +28,8 @@ export interface PinData {
   code?: string | null;
   metric?: MetricDefinition;
   geo?: DashboardGeoConfig;
+  /** Safe additive provenance for deterministic local SQL results. */
+  aggregate?: SafeAggregateProvenance;
 }
 
 export interface BuildCardInput {
@@ -130,6 +134,60 @@ function validSnapshotReason(reason: SnapshotPlan["reason"]): string {
   return reason;
 }
 
+/**
+ * Builds a recalculable group plan only from explicit safe additive provenance.
+ * Averages, ratios, distinct counts and any other non-additive measure are rejected.
+ */
+function safeAggregatePlan(
+  aggregate: SafeAggregateProvenance | undefined,
+  dataset: ActiveDataset,
+  pin: PinData,
+  chartType: CardChartType,
+  geoConfig: DashboardGeoConfig | undefined
+): GroupPlan | null {
+  if (!aggregate) return null;
+  if (aggregate.aggregation !== "sum" && aggregate.aggregation !== "count") return null;
+  if (!Array.isArray(aggregate.measures) || aggregate.measures.length !== 1) return null;
+  const known = new Set(dataset.revision.columns);
+  if (!aggregate.category || !known.has(aggregate.category)) return null;
+  const measure = aggregate.measures[0];
+  if (!measure || !measure.column || !measure.alias || !known.has(measure.column)) return null;
+  if (measure.column.length > 200 || measure.alias.length > 200) return null;
+  if (aggregate.aggregation === "sum" && !isNumericColumn(dataset, measure.column)) return null;
+  const categoryOut = aggregate.categoryAlias ?? aggregate.category;
+  if (!categoryOut || categoryOut.length > 200 || categoryOut === measure.alias) return null;
+  if (
+    pin.result.columns.length !== 2 ||
+    !pin.result.columns.includes(categoryOut) ||
+    !pin.result.columns.includes(measure.alias)
+  ) {
+    return null;
+  }
+  if (isGeo(chartType)) {
+    if (!geoConfig || geoConfig.fields.region !== categoryOut || geoConfig.fields.measure !== measure.alias) {
+      return null;
+    }
+  } else if (GROUP_CHART_TYPES.has(chartType)) {
+    const x = pin.xAxis ?? pin.chart.xAxis;
+    const y = pin.yAxis ?? pin.chart.yAxis;
+    if (x !== categoryOut || y !== measure.alias) return null;
+  } else {
+    return null;
+  }
+  return {
+    kind: "group",
+    category: aggregate.category,
+    ...(aggregate.categoryAlias && aggregate.categoryAlias !== aggregate.category
+      ? { categoryAlias: aggregate.categoryAlias }
+      : {}),
+    measures: [measure.column],
+    ...(measure.alias !== measure.column
+      ? { measureAliases: { [measure.column]: measure.alias } }
+      : {}),
+    aggregation: aggregate.aggregation,
+  };
+}
+
 export function buildDashboardCard(input: BuildCardInput): DashboardCard {
   const { pin, dataset } = input;
   const title = (input.title ?? pin.chart.title ?? "").trim().slice(0, 200) || pin.activeType;
@@ -146,6 +204,22 @@ export function buildDashboardCard(input: BuildCardInput): DashboardCard {
   let isAggregated = false;
   let staticReason: SnapshotPlan["reason"] | null = null;
   let drill: DashboardCard["drill"];
+
+  let geo: DashboardGeoConfig | undefined;
+  if (isGeo(chartType)) {
+    if (pin.geo && pin.geo.type === chartType) {
+      geo = { ...pin.geo, fields: { ...pin.geo.fields } };
+    } else {
+      const detected = detectGeo(pin.result);
+      geo = {
+        type: chartType,
+        fields: detected,
+        aggregation: chartType === "choropleth" ? "sum" : "unique",
+        palette: "auto",
+        intensity: 18,
+      };
+    }
+  }
 
   const snapshot = (reason: SnapshotPlan["reason"]) => {
     staticReason = reason;
@@ -182,7 +256,13 @@ export function buildDashboardCard(input: BuildCardInput): DashboardCard {
       plan = { kind: "snapshot", reason: "unsupported-shape" };
     }
   } else if (isGeo(chartType)) {
-    if (hasAllResultColumns && pin.result.columns.length > 0) {
+    const aggregatePlan = safeAggregatePlan(pin.aggregate, dataset, pin, chartType, geo);
+    if (aggregatePlan) {
+      plan = aggregatePlan;
+      aggregation = aggregatePlan.aggregation;
+      measures = [...aggregatePlan.measures];
+      isAggregated = true;
+    } else if (hasAllResultColumns && pin.result.columns.length > 0) {
       plan = { kind: "rows", columns: [...pin.result.columns] };
       measures = [];
     } else {
@@ -190,55 +270,47 @@ export function buildDashboardCard(input: BuildCardInput): DashboardCard {
       plan = { kind: "snapshot", reason: "unsupported-shape" };
     }
   } else if (GROUP_CHART_TYPES.has(chartType)) {
-    const x = pin.xAxis ?? pin.chart.xAxis;
-    const y = pin.yAxis ?? pin.chart.yAxis;
-    const validX = x && known.has(x) ? x : null;
-    let candidateMeasures: string[] = [];
-    if (MULTI_MEASURE_TYPES.has(chartType)) {
-      candidateMeasures = pin.result.columns.filter(
-        (c) => c !== validX && known.has(c) && isNumericColumn(dataset, c)
-      );
-    } else if (y && known.has(y) && isNumericColumn(dataset, y)) {
-      candidateMeasures = [y];
-    }
-    if (validX && candidateMeasures.length > 0 && candidateMeasures.length <= 32) {
-      const dateCategory = isDateColumn(dataset, validX);
-      plan = {
-        kind: "group",
-        category: validX,
-        measures: candidateMeasures,
-        aggregation: "sum",
-        ...(dateCategory ? { dateGrain: "month" as const } : {}),
-      };
-      if (dateCategory) {
-        drill = { kind: "date", hierarchy: ["year", "quarter", "month", "day"], level: 2 };
-      }
-      aggregation = "sum";
-      measures = candidateMeasures;
+    const aggregatePlan = safeAggregatePlan(pin.aggregate, dataset, pin, chartType, undefined);
+    if (aggregatePlan) {
+      plan = aggregatePlan;
+      aggregation = aggregatePlan.aggregation;
+      measures = [...aggregatePlan.measures];
       isAggregated = true;
     } else {
-      snapshot("unsupported-shape");
-      plan = { kind: "snapshot", reason: "unsupported-shape" };
+      const x = pin.xAxis ?? pin.chart.xAxis;
+      const y = pin.yAxis ?? pin.chart.yAxis;
+      const validX = x && known.has(x) ? x : null;
+      let candidateMeasures: string[] = [];
+      if (MULTI_MEASURE_TYPES.has(chartType)) {
+        candidateMeasures = pin.result.columns.filter(
+          (c) => c !== validX && known.has(c) && isNumericColumn(dataset, c)
+        );
+      } else if (y && known.has(y) && isNumericColumn(dataset, y)) {
+        candidateMeasures = [y];
+      }
+      if (validX && candidateMeasures.length > 0 && candidateMeasures.length <= 32) {
+        const dateCategory = isDateColumn(dataset, validX);
+        plan = {
+          kind: "group",
+          category: validX,
+          measures: candidateMeasures,
+          aggregation: "sum",
+          ...(dateCategory ? { dateGrain: "month" as const } : {}),
+        };
+        if (dateCategory) {
+          drill = { kind: "date", hierarchy: ["year", "quarter", "month", "day"], level: 2 };
+        }
+        aggregation = "sum";
+        measures = candidateMeasures;
+        isAggregated = true;
+      } else {
+        snapshot("unsupported-shape");
+        plan = { kind: "snapshot", reason: "unsupported-shape" };
+      }
     }
   } else {
     snapshot("chart-not-recalculable");
     plan = { kind: "snapshot", reason: "chart-not-recalculable" };
-  }
-
-  let geo: DashboardGeoConfig | undefined;
-  if (isGeo(chartType)) {
-    if (pin.geo && pin.geo.type === chartType) {
-      geo = { ...pin.geo, fields: { ...pin.geo.fields } };
-    } else {
-      const detected = detectGeo(pin.result);
-      geo = {
-        type: chartType,
-        fields: detected,
-        aggregation: chartType === "choropleth" ? "sum" : "unique",
-        palette: "auto",
-        intensity: 18,
-      };
-    }
   }
 
   const sourceColumns = new Set<string>(measures);
@@ -318,6 +390,9 @@ export function cardFingerprint(card: DashboardCard): string {
 
 export function compatibleCardChartTypes(card: DashboardCard): CardChartType[] {
   if (card.plan.kind === "metric") return ["kpi", "table"];
+  if (card.geo) {
+    return [card.geo.type, "table"];
+  }
   if (card.plan.kind === "group") {
     return [
       "bar",
@@ -331,9 +406,6 @@ export function compatibleCardChartTypes(card: DashboardCard): CardChartType[] {
       "combination",
       "table",
     ];
-  }
-  if (card.geo) {
-    return [card.geo.type, "table"];
   }
   if (card.chartType === "kpi") return ["kpi", "table"];
   if (card.chartType === "table") return ["table"];

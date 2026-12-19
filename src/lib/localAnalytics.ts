@@ -10,10 +10,19 @@ import {
 } from "./geoCityLookup";
 import { profileDataset } from "./semanticProfiling";
 import { normalizedSqlColumn } from "./analyticalNormalization";
+import type { SafeAggregateProvenance } from "./dashboardTypes";
+import { localAnalyticsNote } from "./localAnalyticsMessages";
 
 export type LocalPlan =
   | { engine: "meta"; narrative: string; explanation?: string }
-  | { engine: "sql"; code: string; explanation: string; narrative?: string; chart?: ChartConfig | null }
+  | {
+      engine: "sql";
+      code: string;
+      explanation: string;
+      narrative?: string;
+      chart?: ChartConfig | null;
+      aggregate?: SafeAggregateProvenance;
+    }
   | { engine: "python"; code: string; explanation: string; narrative?: string; chart?: ChartConfig | null };
 
 function quoteIdent(name: string): string {
@@ -66,13 +75,15 @@ function normalizeSqlColumn(column: string): string {
   return normalizedSqlColumn(column);
 }
 
+type LocalizedCopyKey = "rawDistinct" | "normalizedDistinct" | "revenueByRegion" | "cityMap" | "heatmap";
+
 function localizedCopy(
   language: LanguageCode,
-  key: "rawDistinct" | "normalizedDistinct" | "revenueByRegion" | "cityMap" | "heatmap",
+  key: LocalizedCopyKey,
   subject: string,
   metric: string
 ): { title: string; explanation: string } {
-  const templates: Record<LanguageCode, Record<string, [string, string]>> = {
+  const templates: Record<LanguageCode, Record<LocalizedCopyKey, [string, string]>> = {
     en: {
       rawDistinct: ["Unique values in {col}", "Raw distinct values of {col}, including the missing category when present."],
       normalizedDistinct: ["Unique normalized values in {col}", "Distinct values after trimming whitespace and normalizing capitalization; null and empty values are excluded."],
@@ -372,11 +383,8 @@ export async function buildLocalPlan(
       if (!regionCol || !metric || stateMap.size === 0) {
         return {
           engine: "meta",
-          explanation: "Choropleth boundary/state requirements are not satisfied.",
-          narrative:
-            "A choropleth map cannot be drawn for this dataset. " +
-            "State aggregation requires a state column or a city column whose values resolve to states, plus a numeric measure and matching verified boundary geometry. " +
-            "Built-in India state boundary geometry is not available; import verified GeoJSON boundaries in the map panel or use a bar chart of state totals.",
+          explanation: localAnalyticsNote(language, "choroplethUnavailableExplanation"),
+          narrative: localAnalyticsNote(language, "choroplethUnavailableNarrative"),
         };
       }
       const whens = [...stateMap.entries()]
@@ -391,13 +399,8 @@ export async function buildLocalPlan(
       return {
         engine: "sql",
         code: sql,
-        explanation:
-          "State totals were aggregated from city names using the offline city reference. " +
-          "Built-in India state boundary geometry is not available, so a bar chart of state totals is shown instead of a choropleth.",
-        narrative:
-          `Choropleth map unavailable: ${boundaryReason} ` +
-          "The table shows state-level aggregation from the available city values. " +
-          "To draw a choropleth, import verified state boundary GeoJSON in the map panel with a matching state-name property; otherwise use the bar chart or add a boundary file.",
+        explanation: localAnalyticsNote(language, "choroplethStateExplanation"),
+        narrative: localAnalyticsNote(language, "choroplethStateNarrative", { reason: boundaryReason }),
         chart: { type: "bar", title: `Total ${metric} by State`, xAxis: "State", yAxis: `Total ${metric}` },
       };
     }
@@ -411,6 +414,7 @@ export async function buildLocalPlan(
           `SELECT ${normalizeSqlColumn(regionCol)} AS "City", SUM(${numericExpression(csv, metricCol)}) AS ${quoteIdent(`Total ${metricCol}`)} ` +
           `FROM data WHERE ${quoteIdent(regionCol)} IS NOT NULL AND TRIM(${quoteIdent(regionCol)}) <> '' ` +
           `GROUP BY 1 ORDER BY 2 DESC`;
+        const metricIsNumeric = csv.columns.find((c) => c.name === metricCol)?.type === "number";
         return {
           engine: "sql",
           code: sql,
@@ -421,6 +425,16 @@ export async function buildLocalPlan(
             xAxis: "City",
             yAxis: `Total ${metricCol}`,
           },
+          ...(metricIsNumeric
+            ? {
+                aggregate: {
+                  category: regionCol,
+                  categoryAlias: "City",
+                  aggregation: "sum" as const,
+                  measures: [{ column: metricCol, alias: `Total ${metricCol}` }],
+                },
+              }
+            : {}),
         };
       }
       const geographyReason = isHeat
@@ -466,8 +480,7 @@ export async function buildLocalPlan(
       return {
         engine: "python",
         code,
-        explanation:
-          "Tukey IQR outlier detection (k = 1.5) runs on the same normalized DataFrame used by SQL; invalid and ambiguous values are already missing and are not imputed.",
+        explanation: localAnalyticsNote(language, "iqrExplanation"),
         chart: { type: "none", title: `IQR outliers for ${targets.join(", ")}` },
       };
     }
@@ -486,13 +499,22 @@ export async function buildLocalPlan(
       const profile = profileDataset(csv, { columns: [revenue] }).columns[0];
       const disclosure =
         profile && (profile.invalidCount > 0 || profile.ambiguousCount > 0)
-          ? ` ${profile.invalidCount} invalid and ${profile.ambiguousCount} ambiguous ${revenue} value(s) were excluded as NULL and disclosed in data quality metadata.`
-          : " Missing values were excluded, not converted to zero.";
+          ? localAnalyticsNote(language, "invalidExcluded", {
+              invalid: String(profile.invalidCount),
+              ambiguous: String(profile.ambiguousCount),
+              metric: revenue,
+            })
+          : localAnalyticsNote(language, "missingExcluded");
       return {
         engine: "sql",
         code: sql,
         explanation: copy.explanation + disclosure,
         chart: { type: "bar", title: copy.title, xAxis: region, yAxis: `Total ${revenue}` },
+        aggregate: {
+          category: region,
+          aggregation: "sum",
+          measures: [{ column: revenue, alias: `Total ${revenue}` }],
+        },
       };
     }
   }

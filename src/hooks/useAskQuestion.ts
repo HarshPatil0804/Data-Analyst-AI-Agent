@@ -23,6 +23,7 @@ import { localizedTweak, type ChartTypeOverride, type SortOverride } from "../li
 import { useAuth } from "../contexts/AuthContext";
 import { resolveResponseLanguage, type LanguageSetting } from "../lib/language";
 import { buildLocalPlan } from "../lib/localAnalytics";
+import type { SafeAggregateProvenance } from "../lib/dashboardTypes";
 
 export type AskStage = OrchestratorStage;
 
@@ -71,6 +72,8 @@ export interface ConversationTurn {
   summary: string | null;
   /** Deterministic local handling vs external provider attribution. */
   origin?: "provider" | "local";
+  /** Safe additive provenance for deterministic local SQL group results. */
+  aggregate?: SafeAggregateProvenance | null;
 }
 
 export interface AskOptions {
@@ -192,6 +195,7 @@ export function useAskQuestion(
             attemptsUsed: merged.attemptsUsed,
             actualProvider: merged.provider ?? provider,
             origin: merged.origin,
+            aggregate: merged.aggregate ?? null,
           });
 
           if (merged.origin === "local") {
@@ -307,6 +311,7 @@ export function useAskQuestion(
             attemptsUsed: cached.attemptsUsed,
             provider: cached.actualProvider,
             origin: cached.origin,
+            aggregate: cached.aggregate ?? null,
           },
         ]);
         if (cached.origin === "local") {

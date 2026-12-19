@@ -58,10 +58,25 @@ export type DateGrain = "year" | "quarter" | "month" | "day";
 export interface GroupPlan {
   kind: "group";
   category: string;
+  /** Optional output column label when the pinned result used an alias or a normalized label. */
+  categoryAlias?: string;
   measures: string[];
+  /** Optional output labels keyed by source measure column. */
+  measureAliases?: Record<string, string>;
   aggregation: Aggregation;
   weight?: string;
   dateGrain?: DateGrain;
+}
+
+/**
+ * Provenance for deterministic local SQL results that can be recalculated
+ * safely from source rows. Only plain sum/count aggregates are additive.
+ */
+export interface SafeAggregateProvenance {
+  category: string;
+  categoryAlias?: string;
+  aggregation: "sum" | "count";
+  measures: Array<{ column: string; alias: string }>;
 }
 
 export interface MetricPlan {

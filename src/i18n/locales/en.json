@@ -1,5 +1,6 @@
 {
   "app.name": "AI Data Analyst Agent",
+  "tool.subtitle": "Ask questions about your data and get verified SQL or Python answers with charts.",
   "nav.home": "← Home",
   "nav.features": "Features",
   "nav.architecture": "Architecture",

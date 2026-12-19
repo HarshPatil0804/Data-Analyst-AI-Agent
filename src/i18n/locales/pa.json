@@ -1,5 +1,6 @@
 {
   "app.name": "AI Data Analyst Agent",
+  "tool.subtitle": "ਆਪਣੇ ਡੇਟਾ ਬਾਰੇ ਸਵਾਲ ਪੁੱਛੋ ਅਤੇ ਚਾਰਟਾਂ ਨਾਲ ਪ੍ਰਮਾਣਿਤ SQL ਜਾਂ Python ਜਵਾਬ ਪ੍ਰਾਪਤ ਕਰੋ।",
   "nav.home": "← ਹੋਮ",
   "nav.features": "ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ",
   "nav.architecture": "ਢਾਂਚਾ",

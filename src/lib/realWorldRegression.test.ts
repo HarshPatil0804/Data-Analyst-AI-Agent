@@ -9,6 +9,8 @@ import { validateSql } from "./sqlValidator";
 import { detectLanguage, resolveResponseLanguage } from "./language";
 import { analyzeGeo } from "./geoAnalysis";
 import { geoOptions } from "./geoRenderer";
+import { localAnalyticsNote, type LocalAnalyticsNote } from "./localAnalyticsMessages";
+import type { LanguageCode } from "./language";
 
 const fixturePath = path.join(process.cwd(), "tests", "fixtures", "real-world-sales.csv");
 const expected = JSON.parse(
@@ -326,5 +328,83 @@ describe("deterministic local plans and language consistency", () => {
       expect(hi.explanation).toMatch(/[\u0900-\u097F]/);
       expect(mr.explanation).toMatch(/[\u0900-\u097F]/);
     }
+  });
+
+  it("emits safe additive provenance only for deterministic local sum groups", async () => {
+    const parsed = await loaded;
+    const revenue = await buildLocalPlan(
+      parsed,
+      "Calculate total revenue grouped by the Region column and display it as a bar chart.",
+      "en"
+    );
+    expect(revenue?.engine).toBe("sql");
+    if (revenue?.engine === "sql") {
+      expect(revenue.aggregate).toEqual({
+        category: "region",
+        aggregation: "sum",
+        measures: [{ column: "revenue", alias: "Total revenue" }],
+      });
+    }
+    const city = await buildLocalPlan(
+      parsed,
+      "Show total revenue across Indian cities using a geographic bubble map. Scale the bubble size according to total revenue.",
+      "en"
+    );
+    expect(city?.engine).toBe("sql");
+    if (city?.engine === "sql") {
+      expect(city.aggregate).toEqual({
+        category: "region",
+        categoryAlias: "City",
+        aggregation: "sum",
+        measures: [{ column: "revenue", alias: "Total revenue" }],
+      });
+    }
+    const distinct = await buildLocalPlan(parsed, "List all unique values in the Region column.", "en");
+    expect(distinct?.engine).toBe("sql");
+    if (distinct?.engine === "sql") expect(distinct.aggregate).toBeUndefined();
+    const iqr = await buildLocalPlan(parsed, "Use Python to detect quantity outliers using the IQR method.", "en");
+    expect(iqr?.engine).toBe("python");
+    if (iqr?.engine === "python") expect("aggregate" in iqr).toBe(false);
+    const choropleth = await buildLocalPlan(
+      parsed,
+      "Aggregate revenue by state using the available city information and display it on an India choropleth map.",
+      "en"
+    );
+    expect(choropleth?.engine).toBe("sql");
+    if (choropleth?.engine === "sql") expect(choropleth.aggregate).toBeUndefined();
+  });
+
+  it("localizes analytical notes for all 12 languages while preserving dataset column names", () => {
+    const languages: LanguageCode[] = ["en", "hi", "mr", "gu", "ta", "te", "bn", "kn", "ml", "pa", "es", "fr"];
+    const keys: LocalAnalyticsNote[] = [
+      "invalidExcluded",
+      "missingExcluded",
+      "iqrExplanation",
+      "choroplethUnavailableExplanation",
+      "choroplethUnavailableNarrative",
+      "choroplethStateExplanation",
+      "choroplethStateNarrative",
+    ];
+    for (const language of languages) {
+      for (const key of keys) {
+        const value = localAnalyticsNote(language, key, {
+          invalid: "3",
+          ambiguous: "2",
+          metric: "revenue",
+          reason: "reason",
+        });
+        expect(value.length).toBeGreaterThan(10);
+        if (key === "invalidExcluded") {
+          expect(value).toContain("3");
+          expect(value).toContain("2");
+          expect(value).toContain("revenue");
+        }
+        if (language !== "en") {
+          expect(value).not.toBe(localAnalyticsNote("en", key, { invalid: "3", ambiguous: "2", metric: "revenue", reason: "reason" }));
+        }
+      }
+    }
+    expect(localAnalyticsNote("hi", "iqrExplanation")).toContain("SQL");
+    expect(localAnalyticsNote("mr", "choroplethUnavailableNarrative")).toContain("GeoJSON");
   });
 });

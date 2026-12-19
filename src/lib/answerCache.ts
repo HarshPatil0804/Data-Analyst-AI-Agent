@@ -1,6 +1,7 @@
 import type { Engine } from "./llm";
 import type { QueryResult } from "./duckdb";
 import type { ProviderId } from "./providers";
+import type { SafeAggregateProvenance } from "./dashboardTypes";
 
 // A repeat of the exact same question (someone re-clicking a sample
 // question, or asking the same thing again after scrolling back up) costs a
@@ -25,6 +26,7 @@ export interface CachedAnswer {
    */
   actualProvider: ProviderId;
   origin?: "provider" | "local";
+  aggregate?: SafeAggregateProvenance | null;
 }
 
 export interface AnswerCache {

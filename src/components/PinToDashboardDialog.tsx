@@ -3,7 +3,12 @@ import { useTranslation } from "react-i18next";
 import { useDashboard } from "../contexts/DashboardContext";
 import { buildDashboardCard, nextDashboardId } from "../lib/dashboardProvenance";
 import type { ChartPinRequest } from "./ChartViewer";
-import type { ActiveDataset, MetricDefinition, MetricOperation } from "../lib/dashboardTypes";
+import type {
+  ActiveDataset,
+  MetricDefinition,
+  MetricOperation,
+  SafeAggregateProvenance,
+} from "../lib/dashboardTypes";
 import { isMetricDefinitionValid } from "../lib/dashboardEngine";
 
 interface PinToDashboardDialogProps {
@@ -12,6 +17,7 @@ interface PinToDashboardDialogProps {
     question: string;
     engine: import("../lib/llm").Engine | null;
     code: string | null;
+    aggregate?: SafeAggregateProvenance;
   };
   onClose: () => void;
   onResult: (message: string) => void;
@@ -167,6 +173,7 @@ export function PinToDashboardDialog({
         question: provenance.question,
         engine: provenance.engine,
         code: provenance.code,
+        aggregate: provenance.aggregate,
       },
       dataset: activeDataset,
       cardId: nextDashboardId("card"),

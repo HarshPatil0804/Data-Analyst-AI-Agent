@@ -103,6 +103,11 @@ export function DashboardCardView({
   const effectivePlan = useMemo(() => effectivePlanForCard(card), [card]);
   const cardDrill = card.drill;
   const planCategory = effectivePlan.kind === "group" ? effectivePlan.category : null;
+  const planCategoryOutput =
+    effectivePlan.kind === "group"
+      ? (effectivePlan.categoryAlias ?? effectivePlan.category)
+      : null;
+  const planCategoryAlias = effectivePlan.kind === "group" ? effectivePlan.categoryAlias : undefined;
   const columns = useMemo(() => dataset?.revision.columns ?? [], [dataset]);
   const filterInfo = useMemo(
     () => compatibleFiltersForCard(card, filters, columns),
@@ -192,8 +197,8 @@ export function DashboardCardView({
     (selection: ChartSelection | null) => {
       if (!selection || !dataset) return;
       if (card.plan.kind === "group") {
-        if (planCategory && selection.column === planCategory) {
-          onCrossFilter(card.id, selection.column, selection.name);
+        if (planCategory && planCategoryOutput && selection.column === planCategoryOutput) {
+          onCrossFilter(card.id, planCategory, selection.name);
         } else {
           onNotice(t("dashboard.selectionNotFilterable"));
         }
@@ -212,7 +217,7 @@ export function DashboardCardView({
       }
       onNotice(t("dashboard.selectionNotFilterable"));
     },
-    [card, dataset, planCategory, onCrossFilter, onNotice, t]
+    [card, dataset, planCategory, planCategoryOutput, onCrossFilter, onNotice, t]
   );
 
   const handleGeoConfigChange = useCallback(
@@ -597,7 +602,7 @@ export function DashboardCardView({
           >
             <option value="">—</option>
             {datasetColumns
-              .filter((column) => column !== planCategory)
+              .filter((column) => column !== planCategory && column !== planCategoryAlias)
               .map((column) => (
                 <option key={column} value={column}>{column}</option>
               ))}

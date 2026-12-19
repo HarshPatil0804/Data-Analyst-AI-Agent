@@ -14,6 +14,7 @@ import {
 } from "./analyticalNormalization";
 
 import type { ChartConfig } from "./llm";
+import type { SafeAggregateProvenance } from "./dashboardTypes";
 
 export type OrchestratorStage =
   | "generating-sql"
@@ -39,6 +40,8 @@ export interface OrchestratorUpdate {
   attemptsUsed?: number;
   /** Whether this turn used an external provider or deterministic local logic. */
   origin?: "provider" | "local";
+  /** Safe additive provenance for deterministic local SQL group results. */
+  aggregate?: SafeAggregateProvenance;
 }
 
 export interface OrchestratorDeps {
@@ -177,6 +180,7 @@ export async function* runQueryWithRetries(
           chart: local.chart ?? null,
           narrative: local.narrative,
           origin: "local",
+          ...(local.aggregate ? { aggregate: local.aggregate } : {}),
           attemptsUsed: 0,
         };
       } catch (err) {

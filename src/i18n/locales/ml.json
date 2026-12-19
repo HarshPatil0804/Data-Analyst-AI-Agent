@@ -1,5 +1,6 @@
 {
   "app.name": "AI Data Analyst Agent",
+  "tool.subtitle": "നിങ്ങളുടെ ഡാറ്റയെക്കുറിച്ച് ചോദ്യങ്ങൾ ചോദിച്ച് ചാർട്ടുകളോടെ പരിശോധിച്ച SQL അല്ലെങ്കിൽ Python ഉത്തരങ്ങൾ നേടുക.",
   "nav.home": "← ഹോം",
   "nav.features": "സവിശേഷതകൾ",
   "nav.architecture": "നിർമ്മാണം",

@@ -178,10 +178,35 @@ function validatePlanShape(raw: unknown): DashboardCard["plan"] | null {
     if (raw.dateGrain !== undefined && (typeof raw.dateGrain !== "string" || !DATE_GRAINS.includes(raw.dateGrain))) {
       return null;
     }
+    let categoryAlias: string | undefined;
+    if (raw.categoryAlias !== undefined) {
+      if (!safeString(raw.categoryAlias, 200) || !raw.categoryAlias) return null;
+      categoryAlias = raw.categoryAlias;
+    }
+    let measureAliases: Record<string, string> | undefined;
+    if (raw.measureAliases !== undefined) {
+      if (!isRecord(raw.measureAliases)) return null;
+      const entries = Object.entries(raw.measureAliases);
+      if (entries.length > 32) return null;
+      const aliases: Record<string, string> = {};
+      for (const [column, alias] of entries) {
+        if (!(raw.measures as string[]).includes(column)) return null;
+        if (!safeString(alias, 200) || !alias) return null;
+        aliases[column] = alias;
+      }
+      measureAliases = aliases;
+    }
+    const outputNames = [
+      categoryAlias ?? (raw.category as string),
+      ...(raw.measures as string[]).map((m) => measureAliases?.[m] ?? m),
+    ];
+    if (new Set(outputNames).size !== outputNames.length) return null;
     return {
       kind: "group",
       category: raw.category,
+      ...(categoryAlias ? { categoryAlias } : {}),
       measures: raw.measures as string[],
+      ...(measureAliases ? { measureAliases } : {}),
       aggregation: raw.aggregation as Aggregation,
       ...(raw.weight ? { weight: raw.weight as string } : {}),
       ...(raw.dateGrain ? { dateGrain: raw.dateGrain as "year" | "quarter" | "month" | "day" } : {}),
@@ -542,7 +567,10 @@ export function exportDashboardConfig(
       ...card,
       snapshotResult: includeSnapshots ? card.snapshotResult : null,
       chart: card.chart ? { ...card.chart } : null,
-      plan: { ...card.plan },
+      plan:
+        card.plan.kind === "group" && card.plan.measureAliases
+          ? { ...card.plan, measureAliases: { ...card.plan.measureAliases } }
+          : { ...card.plan },
       provenance: {
         ...card.provenance,
         sourceColumns: [...card.provenance.sourceColumns],

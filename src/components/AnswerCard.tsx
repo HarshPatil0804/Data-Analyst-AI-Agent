@@ -297,6 +297,7 @@ export function AnswerCard({
               question: turn.question,
               engine: turn.engine,
               code: turn.sql,
+              aggregate: turn.aggregate ?? undefined,
             }}
             onClose={() => setPinRequest(null)}
             onResult={(message) => setPinNotice(message)}

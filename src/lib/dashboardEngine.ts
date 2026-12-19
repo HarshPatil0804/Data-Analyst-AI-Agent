@@ -493,6 +493,26 @@ function validateGroupPlan(plan: GroupPlan, columns: string[]): boolean {
     return false;
   }
   if (plan.measures.some((m) => !columns.includes(m))) return false;
+  if (
+    plan.categoryAlias !== undefined &&
+    (typeof plan.categoryAlias !== "string" || plan.categoryAlias.length === 0 || plan.categoryAlias.length > 200)
+  ) {
+    return false;
+  }
+  if (plan.measureAliases !== undefined) {
+    if (typeof plan.measureAliases !== "object" || plan.measureAliases === null || Array.isArray(plan.measureAliases)) {
+      return false;
+    }
+    for (const [key, value] of Object.entries(plan.measureAliases)) {
+      if (!plan.measures.includes(key)) return false;
+      if (typeof value !== "string" || value.length === 0 || value.length > 200) return false;
+    }
+  }
+  const outputNames = [
+    plan.categoryAlias ?? plan.category,
+    ...plan.measures.map((m) => plan.measureAliases?.[m] ?? m),
+  ];
+  if (new Set(outputNames).size !== outputNames.length) return false;
   const allowed: Aggregation[] = [
     "sum",
     "avg",
@@ -542,20 +562,24 @@ function computeGroupPlan(
     groups.clear();
     for (const [key, groupRows] of sorted) groups.set(key, groupRows);
   }
+  const categoryColumn = plan.categoryAlias ?? plan.category;
+  const measureColumns = plan.measures.map((m) => plan.measureAliases?.[m] ?? m);
   const resultRows: Record<string, unknown>[] = [];
   for (const [key, groupRows] of groups) {
-    const out: Record<string, unknown> = { [plan.category]: plan.dateGrain ? key : (displayLabels.get(key) ?? key) };
-    for (const measure of plan.measures) {
+    const out: Record<string, unknown> = {
+      [categoryColumn]: plan.dateGrain ? key : (displayLabels.get(key) ?? key),
+    };
+    plan.measures.forEach((measure, index) => {
       const entries: AggInput[] = groupRows.map((row) => ({
         values: [toNumber(row[measure])],
         raw: [row[measure]],
         weights: plan.weight ? [toNumber(row[plan.weight])] : undefined,
       }));
-      out[measure] = aggregateNumeric(entries, plan.aggregation);
-    }
+      out[measureColumns[index]] = aggregateNumeric(entries, plan.aggregation);
+    });
     resultRows.push(out);
   }
-  return { columns: [plan.category, ...plan.measures], rows: resultRows };
+  return { columns: [categoryColumn, ...measureColumns], rows: resultRows };
 }
 
 export function isMetricDefinitionValid(metric: MetricDefinition | undefined, columns: string[]): boolean {
